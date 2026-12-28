@@ -104,7 +104,7 @@ async function route(request) {
 
   if (method === 'GET' && pathname === '/api/products') {
     const { feePerBox, freeShippingFrom, maxBoxKg } = config.shipping;
-    return respond(200, { products: await orders.listProducts(), shipping: { feePerBox, freeShippingFrom, maxBoxKg }, pickup: pickupOptions(), demo: isDemo(), open: config.open });
+    return respond(200, { products: await orders.listProducts(), shipping: { feePerBox, freeShippingFrom, maxBoxKg }, pickup: pickupOptions(), guide: config.guide, demo: isDemo(), open: config.open });
   }
   if (method === 'POST' && pathname === '/api/quote') {
     const b = await readJson(request);

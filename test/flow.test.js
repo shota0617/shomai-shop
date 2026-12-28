@@ -265,3 +265,9 @@ test('受付係ミューズ：個人の情報は見えず、返事は届き、�
   Object.assign(config.desk, { password: '' });
   Object.assign(config.admin, { password: '' });
 });
+
+test('銘柄えらびの質問と答えを、画面に渡す', async () => {
+  const j = await (await fetch(`${base}/api/products`)).json();
+  assert.equal(j.guide.questions.length, 2);
+  assert.deepEqual(j.guide.picks['mochi:bento'], ['milky', 'nodoka']);
+});

@@ -7,6 +7,7 @@ import { shipDateFor, jstParts } from '../src/calendar.js';
 import { packBoxes, shippingFee, boxSizeFor } from '../src/packing.js';
 import { verifyWebhook, encodeForm } from '../src/stripe.js';
 import { buildCarrierCsv, parseTrackingText } from '../src/carriers.js';
+import { config } from '../src/config.js';
 import { fromStripeSession } from '../src/orders.js';
 
 const rules = { cutoff: '12:00', closedWeekdays: [0], holidays: ['2026-10-12'] };
@@ -108,4 +109,22 @@ test('業者から返ってきたデータから伝票番号を読み取る（�
     { key: 'SHO-20261006-0001-1', trackingNo: '412345678901' },
     { key: 'SHO-20261006-0001-2', trackingNo: '412345678902' },
   ]);
+});
+
+test('銘柄えらび：どの答えの組み合わせでも、売っている銘柄が2つ出る', () => {
+  const { guide, products } = config;
+  const groups = new Set(products.map((p) => p.group));
+  const [a, b] = guide.questions.map((q) => Object.keys(q.options));
+  const keys = a.flatMap((x) => b.map((y) => `${x}:${y}`));
+  assert.deepEqual(Object.keys(guide.picks).sort(), keys.sort());
+  for (const k of keys) {
+    const list = guide.picks[k];
+    assert.equal(new Set(list).size, 2, k);
+    for (const g of list) assert.ok(groups.has(g) && guide.why[g], `${k} ${g}`);
+  }
+  // 売っている銘柄は、どれも1回はおすすめに出る（出し忘れを防ぐ）
+  for (const g of groups) assert.ok(keys.some((k) => guide.picks[k][0] === g), g);
+  assert.equal(guide.picks['mochi:bento'][0], 'milky');
+  assert.equal(guide.picks['any:washoku'][0], 'nodoka');
+  assert.equal(guide.picks['assari:curry'][0], 'kaori');
 });

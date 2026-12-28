@@ -123,6 +123,25 @@ function buildConfig(source) {
       ...rice('kaori', '翔米 あいちのかおり', 'あいちのかおり', 2200, 4300, '大きめの粒で、あっさり。毎日のおかずに合う。'),
       // 西尾にこまる：店頭価格の記録が無いので、店主が値段を決めたら足す（写真は /img/nikomaru.webp）。
     ],
+
+    // 銘柄えらびの助け。説明は https://ricepia.jp/ の銘柄の紹介にある事だけを書く。
+    // picks は「食感:よく食べる物」→ [おすすめ, もう1つの候補]。銘柄を足したら、ここも見直す。
+    guide: {
+      questions: [
+        { id: 'texture', title: '1. どんなごはんが好きですか', options: { mochi: 'もっちり', assari: 'あっさり', any: 'まだ分からない' } },
+        { id: 'meal', title: '2. よく食べるのは', options: { bento: 'おにぎり・お弁当', washoku: '和食のおかず', curry: 'カレー' } },
+      ],
+      why: {
+        nodoka: 'やわらかな粘りと、ひかえめな甘み。和食によく合います。',
+        milky: '粘りが強く、もちもち。冷めてもかたくなりにくいので、おにぎりやお弁当に。',
+        kaori: '大粒で、あっさり。和食にもカレーにも合います。',
+      },
+      picks: {
+        'mochi:bento': ['milky', 'nodoka'], 'mochi:washoku': ['nodoka', 'milky'], 'mochi:curry': ['milky', 'kaori'],
+        'assari:bento': ['kaori', 'milky'], 'assari:washoku': ['kaori', 'nodoka'], 'assari:curry': ['kaori', 'nodoka'],
+        'any:bento': ['milky', 'nodoka'], 'any:washoku': ['nodoka', 'kaori'], 'any:curry': ['kaori', 'nodoka'],
+      },
+    },
   };
 }
 

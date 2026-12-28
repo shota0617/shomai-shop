@@ -68,6 +68,28 @@ footer a{color:var(--muted);}
 .checkout:disabled{background:#9a9a7a;color:#eee;cursor:not-allowed;}
 .notice{background:#fff8ee;border:1px solid #e8d8b0;color:#8a7040;font-size:12px;border-radius:10px;padding:10px 12px;margin-top:16px;}
 .error{color:#b05555;font-size:12px;}
+details.guide{background:#fff;border:2px solid #0c3f8f;border-radius:14px;margin-bottom:12px;font-size:16px;}
+.guide>summary{color:#0c3f8f;font-weight:700;padding:12px 14px;min-height:52px;line-height:1.7;}
+.guide-in{padding:0 14px 14px;}
+.guide fieldset{border:0;margin-top:10px;}
+.guide legend{font-weight:700;margin-bottom:6px;}
+.ans{display:flex;flex-wrap:wrap;gap:8px;}
+.ans label{display:flex;align-items:center;gap:6px;min-height:48px;padding:6px 14px;border:2px solid var(--line);border-radius:12px;cursor:pointer;}
+.ans label:has(input:checked){border-color:#0c3f8f;background:#f1f6ff;font-weight:700;}
+.ans label:focus-within{outline:3px solid var(--gold);}
+.ans input{width:20px;height:20px;accent-color:#0c3f8f;}
+.best{display:grid;grid-template-columns:84px 1fr;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);}
+.best img{width:84px;height:auto;border-radius:8px;}
+.best b{display:block;font-size:19px;}
+.best .tag{font-size:14px;color:#0c3f8f;font-weight:700;}
+.best p{font-size:15px;}
+.put{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;}
+.put button{min-height:56px;border:none;border-radius:11px;background:#0c3f8f;color:#fff;font-size:15px;font-weight:700;line-height:1.4;}
+.put button:disabled{background:#6a6a54;}
+.also{margin-top:12px;font-size:15px;}
+.also button{display:block;min-height:44px;border:none;background:none;color:#0c3f8f;font-size:15px;font-weight:700;text-decoration:underline;padding:0;text-align:left;}
+.said{font-size:15px;font-weight:700;color:#2f6b45;margin-top:8px;}
+.said:empty{display:none;}
 @media (max-width:480px){.hero h1{font-size:44px}.product{grid-template-columns:56px 1fr;}.bag{width:56px;height:56px;font-size:14px}.product .qtywrap{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}}
 </style>
 </head>
@@ -87,6 +109,10 @@ footer a{color:var(--muted);}
   <div id="demoNotice" class="notice" style="display:none;">デモモードで動いています（実際の決済は行われません）。</div>
 
   <h2>お米を選ぶ</h2>
+  <details class="guide" id="guide" hidden>
+    <summary>迷ったら、2つの質問でおすすめを見る</summary>
+    <div class="guide-in"><div id="guideQ"></div><div id="guideA" aria-live="polite"></div><p class="said" id="guideSaid" role="status"></p></div>
+  </details>
   <div class="products" id="products"><p class="pdesc">読み込み中…</p></div>
   <p class="pdesc" id="shipNote" style="margin-top:10px;"></p>
 
@@ -166,6 +192,37 @@ function add(id, d) {
   render();
 }
 
+// 銘柄えらびの助け：2つの答えから、おすすめを1つと、もう1つの候補を出す
+let guide = null;
+function initGuide() {
+  if (!guide) return;
+  $('guideQ').innerHTML = guide.questions.map((q) => `<fieldset><legend>${q.title}</legend><div class="ans">${Object.entries(q.options).map(([v, t]) => `<label><input type="radio" name="g-${q.id}" value="${v}"/>${t}</label>`).join('')}</div></fieldset>`).join('');
+  $('guideQ').addEventListener('change', () => showGuide());
+  $('guide').hidden = false;
+}
+const sizesOf = (g) => products.filter((p) => p.group === g);
+function showGuide(only) {
+  const answers = guide.questions.map((q) => document.querySelector(`input[name="g-${q.id}"]:checked`)?.value);
+  $('guideSaid').textContent = '';
+  if (answers.includes(undefined)) return;
+  const list = guide.picks[answers.join(':')];
+  const left = list.filter((g) => sizesOf(g).some((p) => p.stock > 0));
+  if (!left.length) { $('guideA').innerHTML = '<p class="also">ちょうど合うお米が、いま売り切れです。下の一覧からお選びください。</p>'; return; }
+  const best = left.includes(only) ? only : left[0];
+  const other = left.find((g) => g !== best);
+  const a = sizesOf(best)[0];
+  const note = left.includes(list[0]) ? '' : `<p class="also">いちばん合う「${sizesOf(list[0])[0].title}」は、いま売り切れです。</p>`;
+  $('guideA').innerHTML = `${note}<div class="best"><img src="${a.photo}" alt="${a.title}の袋"/><div><span class="tag">${best === list[0] ? 'おすすめ' : 'こちらも合います'}</span><b>${a.title}</b><p>${guide.why[best]}</p></div></div>
+    <div class="put">${sizesOf(best).map((p) => `<button type="button" ${p.stock > 0 ? '' : 'disabled'} onclick="putGuide('${p.id}')">${p.stock > 0 ? `${p.weightKg}kgをカゴへ<br/>${yen(p.price)}` : `${p.weightKg}kg<br/>売り切れ`}</button>`).join('')}</div>
+    ${other ? `<div class="also"><button type="button" onclick="showGuide('${other}')">${other === list[0] ? 'おすすめに戻る' : 'もう1つの候補'}：${sizesOf(other)[0].title}</button></div>` : ''}`;
+}
+function putGuide(id) {
+  const before = cart[id] || 0;
+  add(id, 1);
+  const p = products.find((x) => x.id === id);
+  $('guideSaid').textContent = (cart[id] || 0) > before ? `${p.name}を入れました（いま${cart[id]}つ）` : `${p.name}は、いま${p.stock}つまでです`;
+}
+
 let quoteSeq = 0;
 async function updateSum() {
   const items = Object.entries(cart).map(([productId, quantity]) => ({ productId, quantity }));
@@ -208,6 +265,8 @@ fetch('/api/products').then((r) => r.json()).then((j) => {
   products = j.products;
   shipping = j.shipping;
   stores = j.pickup;
+  guide = j.guide;
+  initGuide();
   $('store').innerHTML = opts(stores.map((x) => [x.id, x.name]));
   showStore();
   // 受付係が案内に使うリンク：/?cart=nodoka-5kg:1,kaori-10kg:2&way=pickup
