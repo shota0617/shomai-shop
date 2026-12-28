@@ -4,19 +4,21 @@
 import { config } from './config.js';
 import { getDb } from './db.js';
 import { jstParts, isBusinessDay } from './calendar.js';
-import { dispatchBatch, markShipped } from './orders.js';
+import { dispatchBatch, markShipped, pickupList } from './orders.js';
 
 const JOBS = [
+  // 永吉店は日曜も営業なので、宅配の休みの日でも動かす
+  { name: 'pickup', at: () => config.pickup.listAt, run: pickupList, everyDay: true },
   { name: 'dispatch', at: () => config.shipping.cutoff, run: dispatchBatch },
   { name: 'shipped', at: () => config.shipping.shippedNoticeAt, run: markShipped },
 ];
 
 export async function tick(now = new Date()) {
   const { date, time } = jstParts(now);
-  if (!isBusinessDay(date, config.shipping)) return;
+  const shippingDay = isBusinessDay(date, config.shipping);
   const db = await getDb();
   for (const job of JOBS) {
-    if (time < job.at()) continue;
+    if (time < job.at() || (!shippingDay && !job.everyDay)) continue;
     const key = `${job.name}:${date}`;
     const { changes: claimed } = await db.run('INSERT OR IGNORE INTO job_runs (key, ran_at) VALUES (?, ?)', key, now.toISOString());
     if (!claimed) continue;

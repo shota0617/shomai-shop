@@ -7,6 +7,7 @@ import { createCheckoutSession } from './stripe.js';
 import { buildCarrierCsv, parseTrackingText } from './carriers.js';
 import { sendMail } from './mailer.js';
 import * as mails from './emails.js';
+import { PICKUP, checkPickup, storeName } from './pickup.js';
 
 // Stripe アカウントで他の決済があっても混ざらないよう、
 // 翔米が作った決済にだけこの印を付け、Webhook では印のあるものしか扱わない。
@@ -25,7 +26,7 @@ export async function listProducts() {
 }
 
 /** カート内容を検証し、金額・箱数を計算する（金額は必ずサーバー側で計算） */
-export async function quoteCart(rawItems) {
+export async function quoteCart(rawItems, method = 'ship') {
   if (!Array.isArray(rawItems) || rawItems.length === 0) throw new UserError('カートが空です');
   const stock = Object.fromEntries((await listProducts()).map((p) => [p.id, p.stock]));
   const merged = new Map();
@@ -43,33 +44,41 @@ export async function quoteCart(rawItems) {
   });
   const subtotal = items.reduce((n, i) => n + i.price * i.quantity, 0);
   const boxes = packBoxes(items, config.shipping.maxBoxKg);
-  const fee = shippingFee(subtotal, boxes.length, config.shipping);
+  const fee = method === PICKUP ? 0 : shippingFee(subtotal, boxes.length, config.shipping);
   return { items, subtotal, boxCount: boxes.length, shippingFee: fee, total: subtotal + fee };
 }
 
 /** 決済ページのURLを返す */
-export async function startCheckout(rawItems) {
+export async function startCheckout(rawItems, method = 'ship', pickupWish = null) {
   if (!config.open && !isDemo()) throw new UserError('ただいま開店の準備中です。ご注文はまだお受けできません。');
-  const quote = await quoteCart(rawItems);
+  if (!['ship', PICKUP].includes(method)) throw new UserError('受け取り方を選んでください');
+  const pickup = method === PICKUP ? checkPickup(pickupWish ?? {}) : null;
+  if (pickup?.error) throw new UserError(pickup.error);
+  const quote = await quoteCart(rawItems, method);
   let sessionId;
   let url;
   if (isDemo()) {
     sessionId = `demo_${crypto.randomUUID()}`;
-    url = `${config.baseUrl}/demo/pay?session=${sessionId}`;
+    url = `${config.baseUrl}/demo/pay?session=${sessionId}${pickup ? '&pickup=1' : ''}`;
   } else {
     const session = await createCheckoutSession({
       mode: 'payment',
       locale: 'ja',
       metadata: { shop: SHOP_TAG },
       payment_intent_data: { metadata: { shop: SHOP_TAG } },
-      payment_method_types: config.stripe.paymentMethods,
-      payment_method_options: config.stripe.paymentMethods.includes('konbini') ? { konbini: { expires_after_days: 3 } } : undefined,
+      // 店受け取りは、受け取る日までに入金が間に合うようカードだけにする
+      payment_method_types: pickup ? ['card'] : config.stripe.paymentMethods,
+      payment_method_options: !pickup && config.stripe.paymentMethods.includes('konbini') ? { konbini: { expires_after_days: 3 } } : undefined,
       line_items: quote.items.map((i) => ({
         quantity: i.quantity,
         price_data: { currency: 'jpy', unit_amount: i.price, product_data: { name: i.name } },
       })),
-      shipping_address_collection: { allowed_countries: ['JP'] },
       phone_number_collection: { enabled: true },
+      ...(pickup ? {
+        custom_text: { submit: { message: `${storeName(pickup.store)}　${pickup.date}　${pickup.slot} に受け取り` } },
+        custom_fields: [{ key: 'pickupname', label: { type: 'custom', custom: '受け取る方のお名前' }, type: 'text', text: { maximum_length: 40 } }],
+      } : {
+      shipping_address_collection: { allowed_countries: ['JP'] },
       shipping_options: [{
         shipping_rate_data: {
           type: 'fixed_amount',
@@ -84,6 +93,7 @@ export async function startCheckout(rawItems) {
         optional: true,
         dropdown: { options: Object.entries(TIME_SLOT_VALUES).map(([value, label]) => ({ value, label })) },
       }],
+      }),
       success_url: `${config.baseUrl}/thanks.html`,
       cancel_url: `${config.baseUrl}/`,
     });
@@ -91,7 +101,10 @@ export async function startCheckout(rawItems) {
     url = session.url;
   }
   const db = await getDb();
-  await db.run('INSERT INTO checkouts (session_id, items_json, created_at) VALUES (?, ?, ?)', sessionId, JSON.stringify(quote.items), new Date().toISOString());
+  await db.batch([
+    ['INSERT INTO checkouts (session_id, items_json, created_at) VALUES (?, ?, ?)', sessionId, JSON.stringify(quote.items), new Date().toISOString()],
+    ...(pickup ? [['INSERT INTO pickups (session_id, store, pickup_date, slot) VALUES (?, ?, ?, ?)', sessionId, pickup.store, pickup.date, pickup.slot]] : []),
+  ]);
   return { url, sessionId };
 }
 
@@ -105,11 +118,12 @@ export function fromStripeSession(s) {
   const ship = s.shipping_details ?? s.collected_information?.shipping_details ?? { name: s.customer_details?.name, address: s.customer_details?.address };
   const a = ship.address ?? {};
   const slot = s.custom_fields?.find((f) => f.key === 'timeslot')?.dropdown?.value;
+  const pickupName = s.custom_fields?.find((f) => f.key === 'pickupname')?.text?.value;
   return {
     sessionId: s.id,
     paid: s.payment_status === 'paid',
     email: s.customer_details?.email ?? '',
-    name: ship.name ?? s.customer_details?.name ?? '',
+    name: pickupName ?? ship.name ?? s.customer_details?.name ?? '',
     phone: s.customer_details?.phone ?? '',
     zip: a.postal_code,
     address1: [a.state, a.city, a.line1].filter(Boolean).join(''),
@@ -133,7 +147,8 @@ export async function recordCheckout(c, now = new Date()) {
     const items = JSON.parse(checkout.items_json);
     const subtotal = items.reduce((n, i) => n + i.price * i.quantity, 0);
     const packed = packBoxes(items, config.shipping.maxBoxKg);
-    const fee = shippingFee(subtotal, packed.length, config.shipping);
+    const pickup = await db.get('SELECT * FROM pickups WHERE session_id = ?', c.sessionId);
+    const fee = pickup ? 0 : shippingFee(subtotal, packed.length, config.shipping);
     const ymd = jstParts(now).date.replaceAll('-', '');
     const orderId = '(SELECT id FROM orders WHERE session_id = ?)';
 
@@ -143,8 +158,8 @@ export async function recordCheckout(c, now = new Date()) {
         (order_no, session_id, status, email, name, phone, zip, address1, address2, time_slot, items_json,
          subtotal, shipping_fee, total, carrier, created_at)
         VALUES (?, ?, 'awaiting_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      `tmp-${c.sessionId}`, c.sessionId, c.email, c.name, c.phone, normalizeZip(c.zip), c.address1, c.address2,
-      c.timeSlot, checkout.items_json, subtotal, fee, subtotal + fee, config.shipping.defaultCarrier, now.toISOString()],
+      `tmp-${c.sessionId}`, c.sessionId, c.email, c.name, c.phone, pickup ? '' : normalizeZip(c.zip), pickup ? '' : c.address1, pickup ? '' : c.address2,
+      pickup ? pickup.slot : c.timeSlot, checkout.items_json, subtotal, fee, subtotal + fee, pickup ? PICKUP : config.shipping.defaultCarrier, now.toISOString()],
       [`UPDATE orders SET order_no = 'SHO-' || ? || '-' || printf('%04d', id) WHERE session_id = ? AND order_no = ?`, ymd, c.sessionId, `tmp-${c.sessionId}`],
       ...packed.map((b, i) => [
         `INSERT INTO boxes (order_id, box_no, weight_kg, size, contents_json)
@@ -167,16 +182,17 @@ export async function markPaid(sessionId, now = new Date()) {
 
   // 状態の更新と在庫の引き当てを1つのまとまりで。nonce で「この呼び出しが入金にした」場合だけ在庫を減らす。
   const nonce = crypto.randomUUID();
+  const pickup = await db.get('SELECT * FROM pickups WHERE session_id = ?', sessionId);
   const [updated] = await db.batch([
     ["UPDATE orders SET status = 'paid', paid_at = ?, ship_date = ?, pay_nonce = ? WHERE session_id = ? AND status = 'awaiting_payment'",
-      now.toISOString(), shipDateFor(now, config.shipping), nonce, sessionId],
+      now.toISOString(), pickup?.pickup_date ?? shipDateFor(now, config.shipping), nonce, sessionId],
     ...JSON.parse(order.items_json).map((i) => [
       'UPDATE stock SET quantity = quantity - ? WHERE product_id = ? AND EXISTS (SELECT 1 FROM orders WHERE session_id = ? AND pay_nonce = ?)',
       i.quantity, i.productId, sessionId, nonce,
     ]),
   ]);
   const paid = await db.get('SELECT * FROM orders WHERE session_id = ?', sessionId);
-  if (updated.changes) await sendMail(mails.orderConfirmedMail(paid));
+  if (updated.changes) await sendMail(pickup ? mails.pickupConfirmedMail(paid, pickup) : mails.orderConfirmedMail(paid));
   return paid;
 }
 
@@ -196,7 +212,7 @@ async function stockAlerts() {
  */
 export async function dispatchBatch(date) {
   const db = await getDb();
-  const orders = await db.all("SELECT * FROM orders WHERE status = 'paid' AND ship_date <= ? ORDER BY id", date);
+  const orders = await db.all("SELECT * FROM orders WHERE status = 'paid' AND carrier != 'pickup' AND ship_date <= ? ORDER BY id", date);
   if (orders.length === 0) return { orders: 0 };
 
   const shipments = [];
@@ -255,13 +271,35 @@ export async function importTracking(text) {
 
 export async function ordersForAdmin() {
   const db = await getDb();
-  const orders = await db.all("SELECT * FROM orders WHERE status != 'canceled' ORDER BY (status = 'shipped'), ship_date, id DESC LIMIT 200");
+  const orders = await db.all("SELECT * FROM orders WHERE status != 'canceled' ORDER BY (status IN ('shipped', 'picked_up')), ship_date, id DESC LIMIT 200");
   const result = [];
   for (const o of orders) {
     const boxes = (await getBoxes(db, o.id)).map((b) => ({ ...b, contents: JSON.parse(b.contents_json) }));
-    result.push({ ...o, items: JSON.parse(o.items_json), boxes });
+    const pickup = o.carrier === PICKUP ? await db.get('SELECT * FROM pickups WHERE session_id = ?', o.session_id) : null;
+    result.push({ ...o, pickup, items: JSON.parse(o.items_json), boxes });
   }
   return result;
+}
+
+/** 毎朝：きょう店で受け取る分の一覧を店主へ */
+export async function pickupList(date) {
+  const db = await getDb();
+  const rows = await db.all("SELECT o.*, p.store, p.slot FROM orders o JOIN pickups p ON p.session_id = o.session_id WHERE o.status IN ('paid', 'ready') AND o.ship_date = ? ORDER BY p.store, p.slot, o.id", date);
+  if (rows.length) await sendMail(mails.pickupListMail(date, rows));
+  return { orders: rows.length };
+}
+
+/** 店の人が「用意できた」「渡した」を押す。用意できた時だけ、お客様へ1回メールする。 */
+export async function setPickupState(orderId, state) {
+  const from = { ready: 'paid', picked_up: 'ready' }[state];
+  if (!from) throw new UserError('不明な状態です');
+  const db = await getDb();
+  const { changes } = await db.run("UPDATE orders SET status = ?, shipped_at = ? WHERE id = ? AND carrier = 'pickup' AND status = ?", state, new Date().toISOString(), orderId, from);
+  if (!changes) throw new UserError('この注文は、もう進んでいます。画面を開き直してください。');
+  if (state === 'ready') {
+    const order = await db.get('SELECT * FROM orders WHERE id = ?', orderId);
+    await sendMail(mails.pickupReadyMail(order, await db.get('SELECT * FROM pickups WHERE session_id = ?', order.session_id)));
+  }
 }
 
 export async function setBoxPacked(boxId, packed) {
@@ -272,7 +310,7 @@ export async function setBoxPacked(boxId, packed) {
 export async function setCarrier(orderId, carrier) {
   if (!config.shipping.carriers[carrier]) throw new UserError('不明な配送業者');
   const db = await getDb();
-  await db.run("UPDATE orders SET carrier = ? WHERE id = ? AND status IN ('awaiting_payment', 'paid')", carrier, orderId);
+  await db.run("UPDATE orders SET carrier = ? WHERE id = ? AND carrier != 'pickup' AND status IN ('awaiting_payment', 'paid')", carrier, orderId);
 }
 
 export async function setStock(productId, quantity) {

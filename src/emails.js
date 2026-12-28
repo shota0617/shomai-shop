@@ -10,6 +10,27 @@ function itemLines(order) {
   return JSON.parse(order.items_json).map((i) => `・${i.name} × ${i.quantity}　${yen(i.price * i.quantity)}`).join('\n');
 }
 
+function pickupSummary(order, p) {
+  const s = config.pickup.stores[p.store];
+  return [`ご注文番号：${order.order_no}`, '', itemLines(order), `合計：${yen(order.total)}（税込・お支払い済み）`, '', '受け取るお店：', `${s.name}　${s.address}（${s.hours}）`, `${p.pickup_date.replaceAll('-', '/')}　${p.slot}`].join('\n');
+}
+const howToPickup = 'お店に着いたら、店頭かドライブスルーで「ネットで注文しました」と、お名前か注文番号をお伝えください。';
+
+export function pickupConfirmedMail(order, p) {
+  return { to: order.email, subject: `【${shop()}】ご注文ありがとうございます（${order.order_no}）`,
+    text: `${order.name} 様\n\nお支払いを確認しました。お米の用意ができたら、もう一度メールでお知らせします。\n${howToPickup}\n\n${pickupSummary(order, p)}\n${footer()}` };
+}
+
+export function pickupReadyMail(order, p) {
+  return { to: order.email, subject: `【${shop()}】お米の用意ができました（${order.order_no}）`,
+    text: `${order.name} 様\n\nお米の用意ができました。お待ちしています。\n${howToPickup}\n\n${pickupSummary(order, p)}\n${footer()}` };
+}
+
+export function pickupListMail(date, rows) {
+  return { to: config.mail.ownerTo, subject: `【${shop()}】きょうの受け取り ${rows.length}件（${date.replaceAll('-', '/')}）`,
+    text: `${rows.map((o) => `■ ${config.pickup.stores[o.store].name}　${o.slot}\n  ${o.order_no}　${o.name} 様\n  ${JSON.parse(o.items_json).map((i) => `${i.name}×${i.quantity}`).join('、')}`).join('\n\n')}\n\n用意できたら、管理画面で「用意できた」を押してください。お客様へメールが届きます。\n${config.baseUrl}/admin` };
+}
+
 function summary(order) {
   return [
     `ご注文番号：${order.order_no}`,

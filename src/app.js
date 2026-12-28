@@ -7,6 +7,8 @@ import { verifyWebhook, retrieveCheckoutSession } from './stripe.js';
 import { renderAdmin, esc } from './admin.js';
 import { tick } from './jobs.js';
 import * as orders from './orders.js';
+import * as desk from './desk.js';
+import { pickupOptions } from './pickup.js';
 
 const BODY_LIMIT = 1_000_000;
 
@@ -32,12 +34,13 @@ async function readJson(request) {
   }
 }
 
-function isAdmin(request) {
-  if (!config.admin.password) return isDemo(); // 本番ではパスワード必須
+const isAdmin = (request) => hasLogin(request, config.admin);
+function hasLogin(request, who) {
+  if (!who.password) return isDemo(); // 本番ではパスワード必須
   const [scheme, encoded] = (request.headers.get('authorization') ?? '').split(' ');
   if (scheme !== 'Basic' || !encoded) return false;
   const digest = (s) => crypto.createHash('sha256').update(s).digest();
-  return crypto.timingSafeEqual(digest(Buffer.from(encoded, 'base64').toString()), digest(`${config.admin.user}:${config.admin.password}`));
+  return crypto.timingSafeEqual(digest(Buffer.from(encoded, 'base64').toString()), digest(`${who.user}:${who.password}`));
 }
 
 async function handleStripeWebhook(request) {
@@ -67,7 +70,12 @@ async function handleStripeWebhook(request) {
   return respond(200, { received: true });
 }
 
-function demoPayPage(sessionId) {
+function demoPayPage(sessionId, pickup) {
+  const address = pickup ? '' : `<label>郵便番号<input name="zip" value="4600001" required></label>
+<label>住所<input name="address1" value="愛知県名古屋市中区三の丸1-1-1" required></label>
+<label>建物名・部屋番号<input name="address2" value=""></label>
+<label>配達時間帯<select name="slot">${Object.entries(orders.TIME_SLOT_VALUES).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>`;
+
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>デモ決済</title>
 <style>body{font-family:sans-serif;background:#f5f2eb;padding:16px;color:#2d2d1e}form{max-width:420px;margin:auto;background:#fff;padding:18px;border-radius:14px}
 label{display:block;font-size:12px;margin-top:10px}input,select{width:100%;padding:8px;font-size:15px;border:1.5px solid #c4bfaa;border-radius:8px}
@@ -78,10 +86,7 @@ button{margin-top:16px;width:100%;padding:14px;background:#c8a96e;border:none;bo
 <label>お名前<input name="name" value="山田 花子" required></label>
 <label>メール<input name="email" type="email" value="hanako@example.com" required></label>
 <label>電話番号<input name="phone" value="090-1234-5678" required></label>
-<label>郵便番号<input name="zip" value="4600001" required></label>
-<label>住所<input name="address1" value="愛知県名古屋市中区三の丸1-1-1" required></label>
-<label>建物名・部屋番号<input name="address2" value=""></label>
-<label>配達時間帯<select name="slot">${Object.entries(orders.TIME_SLOT_VALUES).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+${address}
 <button>支払う（デモ）</button></form></body></html>`;
 }
 
@@ -99,18 +104,43 @@ async function route(request) {
 
   if (method === 'GET' && pathname === '/api/products') {
     const { feePerBox, freeShippingFrom, maxBoxKg } = config.shipping;
-    return respond(200, { products: await orders.listProducts(), shipping: { feePerBox, freeShippingFrom, maxBoxKg }, demo: isDemo(), open: config.open });
+    return respond(200, { products: await orders.listProducts(), shipping: { feePerBox, freeShippingFrom, maxBoxKg }, pickup: pickupOptions(), demo: isDemo(), open: config.open });
   }
-  if (method === 'POST' && pathname === '/api/quote') return respond(200, await orders.quoteCart((await readJson(request)).items));
+  if (method === 'POST' && pathname === '/api/quote') {
+    const b = await readJson(request);
+    return respond(200, await orders.quoteCart(b.items, b.method));
+  }
   if (method === 'POST' && pathname === '/api/checkout') {
-    const { url: checkoutUrl } = await orders.startCheckout((await readJson(request)).items);
+    const b = await readJson(request);
+    const { url: checkoutUrl } = await orders.startCheckout(b.items, b.method, b.pickup);
     return respond(200, { url: checkoutUrl });
+  }
+  if (method === 'POST' && pathname === '/api/inquiry') {
+    if (!config.open && !isDemo()) throw new orders.UserError(`ただいま開店の準備中です。お電話ください（${config.shop.sender.tel}）`);
+    return respond(200, await desk.addInquiry(await readJson(request)));
+  }
+  if (method === 'POST' && pathname === '/api/order-status') return respond(200, await desk.orderStatus(await readJson(request)));
+
+  // AIの受付係（ミューズ）の画面。店主の管理画面には入れない。
+  if (pathname === '/desk' || pathname.startsWith('/desk/')) {
+    if (!hasLogin(request, config.desk)) {
+      if (!config.desk.password) return respond(503, 'DESK_PASSWORD を設定してください', 'text/plain; charset=utf-8');
+      return respond(401, '認証が必要です', 'text/plain; charset=utf-8', { 'WWW-Authenticate': 'Basic realm="shomai-desk", charset="UTF-8"' });
+    }
+    if (method === 'GET' && pathname === '/desk') return html(desk.renderDesk(await desk.deskData()), { 'Cache-Control': 'no-store' });
+    if (method === 'POST') {
+      if (request.headers.get('x-requested-with') !== 'shomai') return respond(403, { error: 'forbidden' });
+      const b = await readJson(request);
+      if (pathname === '/desk/api/reply') return respond(200, await desk.deskReply(b.id, b.text));
+      if (pathname === '/desk/api/escalate') return respond(200, await desk.deskEscalate(b.id, b.text));
+    }
+    return respond(404, { error: 'not found' });
   }
   if (method === 'POST' && pathname === '/webhooks/stripe') return handleStripeWebhook(request);
   if (method === 'GET' && pathname === '/legal') return html(legalPage());
 
   if (isDemo() && pathname === '/demo/pay') {
-    if (method === 'GET') return html(demoPayPage(url.searchParams.get('session') ?? ''));
+    if (method === 'GET') return html(demoPayPage(url.searchParams.get('session') ?? '', url.searchParams.has('pickup')));
     if (method === 'POST') {
       const f = new URLSearchParams(await readText(request));
       const v = (k) => f.get(k) ?? '';
@@ -128,7 +158,7 @@ async function route(request) {
       return respond(401, '認証が必要です', 'text/plain; charset=utf-8', { 'WWW-Authenticate': 'Basic realm="shomai-admin", charset="UTF-8"' });
     }
     if (method === 'GET' && pathname === '/admin') {
-      return html(renderAdmin({ orders: await orders.ordersForAdmin(), products: await orders.listProducts() }), { 'Cache-Control': 'no-store' });
+      return html(renderAdmin({ orders: await orders.ordersForAdmin(), products: await orders.listProducts(), inquiries: await desk.ownerInquiries() }), { 'Cache-Control': 'no-store' });
     }
     if (method === 'POST' && pathname.startsWith('/admin/api/')) {
       // 別サイトからの なりすまし送信 を防ぐ（このヘッダーはフォーム送信では付けられない）
@@ -137,6 +167,8 @@ async function route(request) {
       switch (pathname) {
         case '/admin/api/packed': await orders.setBoxPacked(Number(body.boxId), !!body.packed); return respond(200, { ok: true });
         case '/admin/api/carrier': await orders.setCarrier(Number(body.orderId), body.carrier); return respond(200, { ok: true });
+        case '/admin/api/pickup': await orders.setPickupState(Number(body.orderId), body.state); return respond(200, { ok: true, reload: true });
+        case '/admin/api/inquiry-done': await desk.closeInquiry(body.id); return respond(200, { ok: true, reload: true });
         case '/admin/api/stock': await orders.setStock(body.productId, body.quantity); return respond(200, { ok: true });
         case '/admin/api/tracking': {
           const r = await orders.importTracking(String(body.text ?? ''));

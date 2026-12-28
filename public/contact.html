@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex"/><!-- 開店する時に、この行を消す -->
+<title>質問する・注文のようすを見る ｜ 翔米</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:'Noto Sans JP','Hiragino Sans',sans-serif;background:#f5f2eb;color:#2d2d1e;margin:0;padding:16px 16px 60px;line-height:1.8;font-size:16px}
+main{max-width:560px;margin:auto}
+h1{font-size:24px;margin:8px 0}h2{font-size:20px;margin:0 0 8px}
+form{background:#fff;border:1px solid #e8e4d8;border-radius:14px;padding:16px;margin:16px 0}
+label{display:block;font-weight:700;margin-top:12px}
+input,select,textarea{display:block;width:100%;min-height:48px;font:inherit;font-weight:400;border:1.5px solid #c4bfaa;border-radius:10px;padding:8px 10px;background:#fff;color:inherit}
+textarea{min-height:140px}
+button{width:100%;min-height:52px;margin-top:16px;border:0;border-radius:11px;background:#0c3f8f;color:#fff;font:inherit;font-weight:700}
+button:disabled{background:#8a94a8}
+.hp{position:absolute;left:-9999px}
+.out{margin-top:12px;font-weight:700;white-space:pre-line;overflow-wrap:anywhere}
+.err{color:#a33}
+small{display:block;color:#5a5a4a}
+a{color:#0c3f8f}
+</style>
+</head>
+<body>
+<main>
+<a href="/">← お米を選ぶ画面へ</a>
+<h1>質問する</h1>
+<p>受付係のミューズ（AI）が、1日以内にメールでお返事します。返金や取り替えなどは、店主が決めてご連絡します。お急ぎの時は、お電話ください（<a href="tel:0563544001">0563-54-4001</a>）。</p>
+<form id="ask">
+  <label>質問の種類<select name="topic"><option>お米の選び方</option><option>注文のしかた</option><option>届く日・受け取りの日</option><option>注文の変更・取り消し</option><option>届いたお米の事</option><option>そのほか</option></select></label>
+  <label>質問<textarea name="body" required maxlength="1500"></textarea></label>
+  <small>この文はAIが読みます。住所やカードの番号は書かないでください。</small>
+  <label>お名前<input name="name" required maxlength="60" autocomplete="name"/></label>
+  <label>メールアドレス<input name="email" type="email" required maxlength="200" autocomplete="email"/></label>
+  <label>注文番号（ある方だけ）<input name="orderNo" maxlength="40" placeholder="SHO-20270110-0001"/></label>
+  <div class="hp" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"/></div>
+  <button>質問を送る</button><div class="out" role="status"></div>
+</form>
+<h1>注文のようすを見る</h1>
+<form id="look">
+  <label>注文番号<input name="orderNo" required maxlength="40" placeholder="SHO-20270110-0001"/></label>
+  <label>注文の時のメールアドレス<input name="email" type="email" required autocomplete="email"/></label>
+  <button>見る</button><div class="out" role="status"></div>
+</form>
+</main>
+<script>
+function wire(id, url, show) {
+  const f = document.getElementById(id), out = f.querySelector('.out'), b = f.querySelector('button');
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); b.disabled = true; out.className = 'out'; out.textContent = '';
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(f))) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      out.textContent = show(j);
+      if (id === 'ask') f.reset();
+    } catch (x) { out.className = 'out err'; out.textContent = x.message || '送れませんでした。もう一度お試しください。'; }
+    b.disabled = false;
+  });
+}
+wire('ask', '/api/inquiry', () => '受け付けました。確認のメールをお送りしました。');
+wire('look', '/api/order-status', (o) => [o.status, o.items.join('、'), o.how, o.date ? '予定日 ' + o.date : '', ...o.tracking].filter(Boolean).join('\n'));
+</script>
+</body>
+</html>

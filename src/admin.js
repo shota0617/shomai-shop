@@ -10,9 +10,26 @@ const STATUS = {
   paid: ['発送待ち', '#c8a96e'],
   sent_to_carrier: ['送り状手配済・本日集荷', '#d4924a'],
   shipped: ['発送済み', '#5b8a6b'],
+  ready: ['用意できた・受け取り待ち', '#0c3f8f'],
+  picked_up: ['渡した', '#5b8a6b'],
 };
 
+function pickupCard(o) {
+  const [label, color] = STATUS[o.status] ?? [o.status, '#999'];
+  const next = { paid: ['ready', '用意できた（お客様へメール）'], ready: ['picked_up', '渡した'] }[o.status];
+  return `<div class="card"><div class="row"><span class="badge" style="background:${color}">${o.status === 'paid' ? '用意する' : label}</span><span class="muted">${esc(o.order_no)}</span></div>
+    <div class="name">${esc(o.name)} 様</div><div><b>${esc(config.pickup.stores[o.pickup.store]?.name)}　${esc(o.pickup.pickup_date)}　${esc(o.pickup.slot)}</b></div>
+    <div>${o.items.map((i) => `${esc(i.name)} × ${i.quantity}`).join('<br>')}</div><div class="muted">${esc(o.phone)}・${o.total.toLocaleString()}円（支払い済み）</div>
+    ${next ? `<button style="margin-top:8px;min-height:44px" onclick="post('/admin/api/pickup',{orderId:${o.id},state:'${next[0]}'})">${next[1]}</button>` : ''}</div>`;
+}
+
+function inquiryCard(q) {
+  return `<div class="card"><b>${esc(q.topic)}</b>　${esc(q.name)} 様（<a href="mailto:${esc(q.email)}">${esc(q.email)}</a>）${esc(q.order_no)}<div style="white-space:pre-wrap">${esc(q.body)}</div>${q.reply ? `<div class="muted">ミューズの返事：${esc(q.reply)}</div>` : ''}
+    <button style="margin-top:8px;min-height:44px" onclick="post('/admin/api/inquiry-done',{id:${q.id}})">済んだ</button></div>`;
+}
+
 function orderCard(o) {
+  if (o.pickup) return pickupCard(o);
   const [label, color] = STATUS[o.status] ?? [o.status, '#999'];
   const carrierSelect = ['awaiting_payment', 'paid'].includes(o.status)
     ? `<select onchange="post('/admin/api/carrier',{orderId:${o.id},carrier:this.value})">${Object.entries(config.shipping.carriers)
@@ -35,8 +52,10 @@ function orderCard(o) {
   </div>`;
 }
 
-export function renderAdmin({ orders, products }) {
+export function renderAdmin({ orders: all, products, inquiries = [] }) {
   const today = jstParts().date;
+  const orders = all.filter((o) => !o.pickup);
+  const pickups = all.filter((o) => o.pickup && ['paid', 'ready'].includes(o.status));
   const todo = orders.filter((o) => ['paid', 'sent_to_carrier'].includes(o.status) && o.ship_date <= today);
   const later = orders.filter((o) => !todo.includes(o) && o.status !== 'shipped');
   const done = orders.filter((o) => o.status === 'shipped').slice(0, 30);
@@ -71,6 +90,11 @@ a{color:#4a7ab5}
 <main>
 <div class="hero">本日（${today}）箱詰めする数<b>${totalBoxes}箱</b>
 <span class="muted">送り状は締め時刻（${esc(config.shipping.cutoff)}）に業者へ自動送信済み／予定。集荷時に業者が持参します。</span></div>
+
+${inquiries.length ? `<h2>🙋 店主が決める質問（${inquiries.length}件）</h2>${inquiries.map(inquiryCard).join('')}` : ''}
+
+<h2>🚗 店・ドライブスルーの受け取り</h2>
+${pickups.map(orderCard).join('') || '<p class="muted">ありません</p>'}
 
 <h2>📦 本日の発送</h2>
 ${todo.map(orderCard).join('') || '<p class="muted">本日の発送はありません</p>'}

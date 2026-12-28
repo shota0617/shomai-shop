@@ -47,6 +47,15 @@ details th,details td{border:1px solid var(--line);padding:6px 8px;text-align:le
 details th{width:32%;color:var(--muted);}
 .qty button{min-width:44px;min-height:44px;}
 .soldout{color:#b05555;font-size:12px;font-weight:700;}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.way{display:block;background:#fff;border:2px solid var(--line);border-radius:14px;padding:12px;font-size:13px;cursor:pointer;}
+.way b{display:block;font-size:16px;}
+.way input{width:20px;height:20px;accent-color:#0c3f8f;vertical-align:-3px;margin-right:4px;}
+.way:has(input:checked){border-color:#0c3f8f;background:#f1f6ff;}
+.pick{display:grid;gap:10px;margin-top:12px;}
+.pick label{font-size:14px;font-weight:700;}
+.pick select{display:block;width:100%;min-height:48px;font:inherit;font-weight:400;font-size:16px;border:1.5px solid #c4bfaa;border-radius:10px;padding:6px 10px;background:#fff;color:var(--ink);}
+.help{display:block;background:#fff;border:2px solid #0c3f8f;border-radius:14px;padding:14px;margin-top:24px;color:#0c3f8f;font-weight:700;text-align:center;}
 .flow{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;font-size:13px;}
 .flow li{margin-left:1.2em;}
 footer{text-align:center;font-size:12px;color:var(--muted);margin:36px 0 0;}
@@ -81,15 +90,32 @@ footer a{color:var(--muted);}
   <div class="products" id="products"><p class="pdesc">読み込み中…</p></div>
   <p class="pdesc" id="shipNote" style="margin-top:10px;"></p>
 
+  <h2>受け取り方を選ぶ</h2>
+  <div class="ways">
+    <label class="way"><b><input type="radio" name="way" value="ship" checked/>宅配</b>ご自宅へ届く</label>
+    <label class="way"><b><input type="radio" name="way" value="pickup"/>お店で受け取り</b>送料なし。車に乗ったままでも受け取れます</label>
+  </div>
+  <div class="pick" id="pick" hidden>
+    <label>お店<select id="store"></select></label>
+    <p class="pdesc" id="storeNote"></p>
+    <label>受け取る日<select id="pdate"></select></label>
+    <label>時間<select id="slot"></select></label>
+    <p class="pdesc">お支払いはカードで、先に済ませていただきます。</p>
+  </div>
+
+  <a class="help" href="/contact.html">お米の選び方や注文の事を聞く</a>
+
   <h2>お届けまでの流れ</h2>
   <ol class="flow">
     <li>このページでお米を選んでご注文・お支払い</li>
     <li>入金を確認したら、ご注文確認メールをお送りします</li>
     <li>店で精米したお米を箱に詰め、ヤマト運輸または日本郵便でお届け</li>
     <li>発送したらお問い合わせ番号をメールでお知らせします</li>
+    <li>お店で受け取る方には、用意ができたらメールします</li>
   </ol>
 
   <footer>
+    <a href="/contact.html">質問する・注文のようすを見る</a><br/>
     <a href="/legal">特定商取引法に基づく表記</a><br/>
     © 翔米
   </footer>
@@ -107,6 +133,9 @@ const yen = (n) => n.toLocaleString('ja-JP') + '円';
 let products = [];
 let shipping = {};
 let cart = {};
+let stores = [];
+const way = () => document.querySelector('input[name=way]:checked').value;
+const $ = (id) => document.getElementById(id);
 try { cart = JSON.parse(localStorage.getItem('shomai-cart') || '{}'); } catch {}
 
 function saveCart() { try { localStorage.setItem('shomai-cart', JSON.stringify(cart)); } catch {} }
@@ -144,11 +173,11 @@ async function updateSum() {
   const sum = document.getElementById('sum');
   if (!items.length) { sum.textContent = 'お米を選んでください'; btn.disabled = true; return; }
   const seq = ++quoteSeq;
-  const r = await fetch('/api/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+  const r = await fetch('/api/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, method: way() }) });
   const q = await r.json();
   if (seq !== quoteSeq) return;
   if (!r.ok) { sum.innerHTML = `<span class="error">${q.error}</span>`; btn.disabled = true; return; }
-  sum.innerHTML = `合計 <b>${yen(q.total)}</b><br/>送料${q.shippingFee ? yen(q.shippingFee) : '無料'}（${q.boxCount}箱）込み`;
+  sum.innerHTML = `合計 <b>${yen(q.total)}</b><br/>${way() === 'pickup' ? 'お店で受け取り・送料なし' : `送料${q.shippingFee ? yen(q.shippingFee) : '無料'}（${q.boxCount}箱）込み`}`;
   btn.disabled = false;
 }
 
@@ -157,21 +186,49 @@ async function checkout() {
   btn.disabled = true;
   btn.textContent = '準備中…';
   const items = Object.entries(cart).map(([productId, quantity]) => ({ productId, quantity }));
-  const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+  const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, method: way(), pickup: way() === 'pickup' ? { store: $('store').value, date: $('pdate').value, slot: $('slot').value } : undefined }) });
   const j = await r.json();
-  if (!r.ok) { alert(j.error); btn.disabled = false; btn.textContent = '購入手続きへ'; return; }
+  if (!r.ok) { $('sum').innerHTML = `<span class="error" role="alert">${j.error}</span>`; btn.disabled = false; btn.textContent = '購入手続きへ'; return; }
   location.href = j.url;
 }
+
+const jdate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' });
+const opts = (list) => list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+function showStore() {
+  const s = stores.find((x) => x.id === $('store').value);
+  $('storeNote').textContent = `${s.address}（${s.hours}）`;
+  $('pdate').innerHTML = opts(s.dates.map((d) => [d, jdate(d)]));
+  $('slot').innerHTML = opts(s.slots.map((x) => [x, x]));
+}
+function showWay() { $('pick').hidden = way() !== 'pickup'; updateSum(); }
+document.querySelectorAll('input[name=way]').forEach((x) => x.addEventListener('change', showWay));
+$('store').addEventListener('change', showStore);
 
 fetch('/api/products').then((r) => r.json()).then((j) => {
   products = j.products;
   shipping = j.shipping;
+  stores = j.pickup;
+  $('store').innerHTML = opts(stores.map((x) => [x.id, x.name]));
+  showStore();
+  // 受付係が案内に使うリンク：/?cart=nodoka-5kg:1,kaori-10kg:2&way=pickup
+  const link = new URLSearchParams(location.search);
+  if (link.has('cart')) {
+    cart = {};
+    for (const x of link.get('cart').split(',')) {
+      const [id, n] = x.split(':');
+      const p = products.find((y) => y.id === id);
+      if (p && Number(n) > 0) cart[id] = Math.min(p.stock, Math.floor(Number(n)));
+    }
+    saveCart();
+  }
+  if (link.get('way') === 'pickup') document.querySelector('input[value=pickup]').checked = true;
+  $('pick').hidden = way() !== 'pickup';
   for (const id of Object.keys(cart)) if (!products.some((p) => p.id === id && p.stock > 0)) delete cart[id];
   const n = document.getElementById('demoNotice');
   n.style.display = j.demo || !j.open ? 'block' : 'none';
   n.textContent = j.open && j.demo ? '試しの画面です（実際の決済は行われません）。' : '開店の準備中です。値段と送料は仮の数字で、ご注文はまだお受けできません。';
   document.getElementById('shipNote').textContent =
-    `送料は全国一律 1箱${yen(shipping.feePerBox)}（1箱あたり最大${shipping.maxBoxKg}kg）` +
+    `宅配の送料は全国一律 1箱${yen(shipping.feePerBox)}（1箱あたり最大${shipping.maxBoxKg}kg）` +
     (shipping.freeShippingFrom ? `。${yen(shipping.freeShippingFrom)}以上のご注文で送料無料。` : '。');
   render();
 });

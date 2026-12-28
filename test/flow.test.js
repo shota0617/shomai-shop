@@ -9,7 +9,7 @@ import { config } from '../src/config.js';
 import { getDb } from '../src/db.js';
 import { createServer, setupNode } from '../src/node.js';
 import { tick } from '../src/jobs.js';
-import { listProducts } from '../src/orders.js';
+import { listProducts, dispatchBatch } from '../src/orders.js';
 
 const outbox = path.join(config.dataDir, 'outbox');
 const mails = () => {
@@ -184,4 +184,84 @@ test('決済が未設定の公開先では、試しの決済も管理画面も�
     Object.assign(config, { demo: before.demo, open: before.open });
     config.stripe.secretKey = before.key;
   }
+});
+
+test('店で受け取り：送料なし → 用意できたらメール → 渡す。宅配の処理には混ざらない', async () => {
+  const items = [{ productId: 'kaori-5kg', quantity: 1 }];
+  const { pickup: stores } = await (await fetch(`${base}/api/products`)).json();
+  const nagayoshi = stores.find((s) => s.id === 'nagayoshi');
+  const yonezu = stores.find((s) => s.id === 'yonezu');
+  assert.ok(yonezu.dates.every((d) => new Date(`${d}T00:00:00Z`).getUTCDay() !== 0)); // 本店は日曜休み
+  assert.ok(nagayoshi.dates.some((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 0));
+  assert.equal((await (await post('/api/quote', { items, method: 'pickup' })).json()).shippingFee, 0);
+  // お休みの日・知らない店・時間なしは断る
+  for (const p of [{ store: 'nagayoshi', date: '2020-01-01', slot: '12〜15時' }, { store: 'x' }, { store: 'nagayoshi', date: nagayoshi.dates[0], slot: '深夜' }]) {
+    assert.equal((await post('/api/checkout', { items, method: 'pickup', pickup: p })).status, 400);
+  }
+  const wish = { store: 'nagayoshi', date: nagayoshi.dates.at(-1), slot: '12〜15時' };
+  const { url } = await (await post('/api/checkout', { items, method: 'pickup', pickup: wish })).json();
+  const session = new URL(url).searchParams.get('session');
+  clearMails();
+  await fetch(`${base}/demo/pay`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ session, name: '鈴木 次郎', email: 'jiro@example.com', phone: '090-0000-0000' }) });
+  const db = await getDb();
+  const order = await db.get('SELECT * FROM orders WHERE session_id = ?', session);
+  assert.deepEqual([order.carrier, order.shipping_fee, order.total, order.ship_date, order.status], ['pickup', 0, 2200, wish.date, 'paid']);
+  assert.match(mails().at(-1), /らいすぴあ秀幸/);
+  clearMails();
+  await dispatchBatch(wish.date);
+  assert.equal((await db.get('SELECT status FROM orders WHERE id = ?', order.id)).status, 'paid'); // 運送会社へは出ない
+  clearMails();
+  await tick(new Date(`${wish.date}T08:00:00+09:00`));
+  assert.ok(mails().some((m) => /きょうの受け取り 1件/.test(m)));
+  const h = { 'X-Requested-With': 'shomai' };
+  assert.equal((await post('/admin/api/pickup', { orderId: order.id, state: 'picked_up' }, h)).status, 400); // 順番を飛ばせない
+  clearMails();
+  assert.equal((await post('/admin/api/pickup', { orderId: order.id, state: 'ready' }, h)).status, 200);
+  assert.match(mails()[0], /用意ができました/);
+  assert.equal((await post('/admin/api/pickup', { orderId: order.id, state: 'picked_up' }, h)).status, 200);
+});
+
+test('受付係ミューズ：個人の情報は見えず、返事は届き、お金の約束はできない', async () => {
+  const db = await getDb();
+  const order = await db.get("SELECT * FROM orders WHERE name = '鈴木 次郎'");
+  const ask = (x) => post('/api/inquiry', { topic: '届く日・受け取りの日', name: '鈴木 次郎', email: 'jiro@example.com', orderNo: order.order_no, body: '受け取りはいつですか。電話は090-1234-5678、鈴木 次郎です。<b>x</b>', ...x });
+  const h = { 'X-Requested-With': 'shomai' };
+  clearMails();
+  assert.equal((await ask({})).status, 200);
+  const page = await (await fetch(`${base}/desk`)).text();
+  assert.match(page, new RegExp(order.order_no));
+  for (const secret of ['鈴木', '090-1234', 'jiro@example.com', '山田 花子', '<b>x</b>', '三の丸']) assert.ok(!page.includes(secret), secret);
+  const { id } = await db.get('SELECT id FROM inquiries ORDER BY id DESC LIMIT 1');
+  assert.equal((await post('/desk/api/reply', { id, text: 'ご注文は返金いたします。ご安心ください。' }, h)).status, 400);
+  assert.equal((await post('/desk/api/reply', { id, text: 'くわしくはこちらです https://evil.example/x' }, h)).status, 400);
+  clearMails();
+  assert.equal((await post('/desk/api/reply', { id, text: '選んでいただいた日に、永吉店でお渡しします。' }, h)).status, 200);
+  assert.match(mails()[0], /鈴木 次郎 様/);
+  assert.match(mails()[0], /AIがお返事/);
+  assert.equal((await post('/desk/api/reply', { id, text: '選んでいただいた日に、永吉店でお渡しします。' }, h)).status, 400); // 2回は送らない
+
+  // ほかの人の注文番号を書いても、中身は出ない
+  await ask({ email: 'other@example.com', name: '別の人' });
+  assert.match(await (await fetch(`${base}/desk`)).text(), /注文番号とメールが合いません/);
+  assert.equal((await post('/api/order-status', { orderNo: order.order_no, email: 'other@example.com' })).status, 400);
+  assert.equal((await (await post('/api/order-status', { orderNo: order.order_no, email: 'JIRO@example.com' })).json()).status, '受け取り済み');
+
+  // 苦情や返金は、店主にも必ず届く
+  clearMails();
+  await ask({ topic: '届いたお米の事', body: '袋が破れていました。返金してほしいです。' });
+  assert.ok(mails().some((m) => m.includes('To: owner@shop.example')));
+  const q = await db.get('SELECT * FROM inquiries ORDER BY id DESC LIMIT 1');
+  await post('/desk/api/reply', { id: q.id, text: '申し訳ございません。店主が確かめて、ご連絡します。' }, h);
+  assert.equal((await db.get('SELECT status FROM inquiries WHERE id = ?', q.id)).status, 'owner');
+  assert.match(await (await fetch(`${base}/admin`)).text(), /袋が破れて/);
+
+  // 受付係のパスワードでは、店主の管理画面に入れない
+  Object.assign(config.desk, { password: 'desk-pass' });
+  Object.assign(config.admin, { password: 'admin-pass' });
+  const basic = (u, p) => ({ Authorization: `Basic ${Buffer.from(`${u}:${p}`).toString('base64')}` });
+  assert.equal((await fetch(`${base}/desk`, { headers: basic('muse', 'desk-pass') })).status, 200);
+  assert.equal((await fetch(`${base}/admin`, { headers: basic('muse', 'desk-pass') })).status, 401);
+  assert.equal((await fetch(`${base}/desk`)).status, 401);
+  Object.assign(config.desk, { password: '' });
+  Object.assign(config.admin, { password: '' });
 });

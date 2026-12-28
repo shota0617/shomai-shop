@@ -20,7 +20,7 @@ const SCHEMA = [
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     order_no           TEXT UNIQUE NOT NULL,
     session_id         TEXT UNIQUE NOT NULL,
-    status             TEXT NOT NULL, -- awaiting_payment | paid | sent_to_carrier | shipped | canceled
+    status             TEXT NOT NULL, -- awaiting_payment | paid | canceled、宅配は sent_to_carrier | shipped、店受け取りは ready | picked_up
     email              TEXT NOT NULL,
     name               TEXT NOT NULL,
     phone              TEXT NOT NULL,
@@ -49,6 +49,27 @@ const SCHEMA = [
     contents_json TEXT NOT NULL,
     tracking_no   TEXT,
     packed        INTEGER NOT NULL DEFAULT 0
+  )`,
+  // 店での受け取り（この行がある決済は、宅配ではなく店受け取り）
+  `CREATE TABLE IF NOT EXISTS pickups (
+    session_id  TEXT PRIMARY KEY,
+    store       TEXT NOT NULL,
+    pickup_date TEXT NOT NULL,
+    slot        TEXT NOT NULL
+  )`,
+  // お客様の質問と、受付係の返事
+  `CREATE TABLE IF NOT EXISTS inquiries (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at  TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    email       TEXT NOT NULL,
+    order_no    TEXT NOT NULL DEFAULT '',
+    topic       TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    status      TEXT NOT NULL, -- open | answered | owner
+    needs_owner INTEGER NOT NULL DEFAULT 0,
+    reply       TEXT,
+    replied_at  TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS job_runs (
     key    TEXT PRIMARY KEY,
