@@ -49,6 +49,7 @@ export async function quoteCart(rawItems) {
 
 /** 決済ページのURLを返す */
 export async function startCheckout(rawItems) {
+  if (!config.open && !isDemo()) throw new UserError('ただいま開店の準備中です。ご注文はまだお受けできません。');
   const quote = await quoteCart(rawItems);
   let sessionId;
   let url;

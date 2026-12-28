@@ -8,7 +8,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning src/node.js",
+    "start": "SHOP_DEMO=1 node --disable-warning=ExperimentalWarning src/node.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/node.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
   },

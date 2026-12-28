@@ -33,10 +33,10 @@ test('注文 → 入金 → 締め時刻に業者へ送り状データ → 伝�
   const stockBefore = Object.fromEntries((await listProducts()).map((p) => [p.id, p.stock]));
 
   // お客様：10kg×2 と 5kg×1 をカートに入れて購入手続き
-  const items = [{ productId: 'shomai-10kg', quantity: 2 }, { productId: 'shomai-5kg', quantity: 1 }];
+  const items = [{ productId: 'nodoka-10kg', quantity: 2 }, { productId: 'nodoka-5kg', quantity: 1 }];
   const quote = await (await post('/api/quote', { items })).json();
   assert.equal(quote.boxCount, 2);
-  assert.equal(quote.shippingFee, 0); // 1万円以上で無料
+  assert.equal(quote.shippingFee, 1980); // 990円×2箱（送料無料は既定で無し）
   const { url } = await (await post('/api/checkout', { items })).json();
   const session = new URL(url).searchParams.get('session');
 
@@ -54,13 +54,13 @@ test('注文 → 入金 → 締め時刻に業者へ送り状データ → 伝�
   assert.equal(order.time_slot, '18-20時');
   assert.match(order.order_no, /^SHO-\d{8}-\d{4}$/);
   const stockAfter = Object.fromEntries((await listProducts()).map((p) => [p.id, p.stock]));
-  assert.equal(stockAfter['shomai-10kg'], stockBefore['shomai-10kg'] - 2);
+  assert.equal(stockAfter['nodoka-10kg'], stockBefore['nodoka-10kg'] - 2);
   assert.match(mails().at(-1), /ご注文ありがとうございます/);
 
   // 同じ決済通知がもう一度来ても二重にならない
   await fetch(`${base}/demo/pay`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ session, name: 'x', email: 'x@example.com', phone: '0', zip: '0', address1: 'x' }) });
   assert.equal((await db.get('SELECT COUNT(*) AS n FROM orders WHERE session_id = ?', session)).n, 1);
-  assert.equal((await listProducts()).find((p) => p.id === 'shomai-10kg').stock, stockAfter['shomai-10kg']);
+  assert.equal((await listProducts()).find((p) => p.id === 'nodoka-10kg').stock, stockAfter['nodoka-10kg']);
 
   // 発送日の締め時刻：業者へCSV、店主へ梱包リスト
   clearMails();
@@ -73,7 +73,7 @@ test('注文 → 入金 → 締め時刻に業者へ送り状データ → 伝�
   assert.match(carrierMail, /集荷依頼・送り状データ.*2個口/);
   const ownerMail = sent.find((m) => m.includes('To: owner@shop.example'));
   assert.match(ownerMail, /本日の発送 2箱/);
-  assert.match(ownerMail, /翔米 10kg×2/);
+  assert.match(ownerMail, /翔米 のどか 10kg×2/);
   const csvFile = readdirSync(outbox).find((f) => f.endsWith('.csv'));
   const csv = iconv.decode(readFileSync(path.join(outbox, csvFile)), 'Shift_JIS');
   assert.match(csv, new RegExp(`${order.order_no}-1,0,0,,${order.ship_date.replaceAll('-', '/')},,1820,`));
@@ -100,7 +100,7 @@ test('注文 → 入金 → 締め時刻に業者へ送り状データ → 伝�
 });
 
 test('在庫より多くは買えない・不正な商品は弾く', async () => {
-  let r = await post('/api/checkout', { items: [{ productId: 'shomai-2kg', quantity: 50 }, { productId: 'shomai-2kg', quantity: 1 }] });
+  let r = await post('/api/checkout', { items: [{ productId: 'kaori-5kg', quantity: 50 }, { productId: 'kaori-5kg', quantity: 1 }] });
   assert.equal(r.status, 400);
   assert.match((await r.json()).error, /在庫が足りません|数量/);
   r = await post('/api/checkout', { items: [{ productId: 'nope', quantity: 1 }] });
@@ -129,7 +129,12 @@ test('Stripe Webhook：コンビニ払いは入金待ち → 入金で確定', a
     return realFetch(u, init);
   };
   try {
-    const { url } = await (await post('/api/checkout', { items: [{ productId: 'shomai-2kg', quantity: 1 }] })).json();
+    // 止め具：開店（SHOP_OPEN=1）するまで、決済の設定があっても注文は受けない
+    const closed = await post('/api/checkout', { items: [{ productId: 'kaori-5kg', quantity: 1 }] });
+    assert.equal(closed.status, 400);
+    assert.match((await closed.json()).error, /準備中/);
+    config.open = true;
+    const { url } = await (await post('/api/checkout', { items: [{ productId: 'kaori-5kg', quantity: 1 }] })).json();
     assert.match(url, /checkout\.stripe\.com/);
 
     const sendEvent = (type, id = 'cs_test_konbini', shop = 'shomai') => {
@@ -164,5 +169,19 @@ test('Stripe Webhook：コンビニ払いは入金待ち → 入金で確定', a
   } finally {
     globalThis.fetch = realFetch;
     Object.assign(config.stripe, { secretKey: '', webhookSecret: '' });
+  }
+});
+
+test('決済が未設定の公開先では、試しの決済も管理画面も開かない', async () => {
+  const before = { demo: config.demo, open: config.open, key: config.stripe.secretKey };
+  Object.assign(config, { demo: false, open: false });
+  config.stripe.secretKey = '';
+  try {
+    assert.equal((await post('/api/checkout', { items: [{ productId: 'kaori-5kg', quantity: 1 }] })).status, 400);
+    assert.equal((await fetch(`${base}/demo/pay?session=x`)).status, 404);
+    assert.equal((await fetch(`${base}/admin`)).status, 503);
+  } finally {
+    Object.assign(config, { demo: before.demo, open: before.open });
+    config.stripe.secretKey = before.key;
   }
 });

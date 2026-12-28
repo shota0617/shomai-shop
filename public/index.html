@@ -3,23 +3,25 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>翔米 ｜ 精米したてのお米をご自宅へ</title>
-<meta name="description" content="翔米（しょうまい）公式オンラインショップ。精米したてのお米を、ご注文から最短当日発送でお届けします。"/>
-<link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Noto+Serif+JP:wght@700;900&display=swap" rel="stylesheet"/>
+<title>翔米 ｜ 西尾の米屋 近藤米穀店のネットショップ</title>
+<meta name="robots" content="noindex"/><!-- 開店する時に、この行を消す -->
+<meta name="description" content="翔米（しょうまい）公式オンラインショップ。愛知県西尾市の米屋が、1年360日精米しているお米をお届けします。白米はすべて無洗米です。"/>
 <style>
-:root{--ink:#2d2d1e;--gold:#c8a96e;--paper:#f5f2eb;--line:#e8e4d8;--muted:#6a6a54;--green:#5b8a6b;}
+:root{--ink:#2d2d1e;--gold:#ffd84d;--paper:#f5f2eb;--line:#e8e4d8;--muted:#6a6a54;--green:#5b8a6b;}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
 body{font-family:'Noto Sans JP','Hiragino Sans',sans-serif;background:var(--paper);color:var(--ink);line-height:1.7;padding-bottom:110px;}
 button{font-family:inherit;cursor:pointer;}
-.hero{background:var(--ink);color:var(--paper);text-align:center;padding:56px 16px 48px;}
-.hero h1{font-family:'Noto Serif JP',serif;font-size:56px;font-weight:900;letter-spacing:.2em;line-height:1.1;}
-.hero .kana{color:var(--gold);font-size:11px;letter-spacing:.5em;margin-top:6px;}
-.hero p{margin-top:18px;font-size:15px;letter-spacing:.1em;}
+.hero{position:relative;background:#0c3f8f;color:#fff;overflow:hidden;}
+.hero-in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:1fr 46%;align-items:end;min-height:250px;}
+.hero-t{padding:28px 8px 28px 16px;align-self:center;}
+.hero h1{font-family:'Hiragino Mincho ProN','Noto Serif JP',serif;font-size:52px;font-weight:900;letter-spacing:.08em;line-height:1.1;}
+.hero .kana{font-size:13px;margin-top:8px;opacity:.9;}
+.hero p{margin-top:12px;font-size:16px;font-weight:700;line-height:1.6;}
+.hero img{width:100%;height:100%;max-height:300px;object-fit:cover;object-position:60% 30%;display:block;}
 main{max-width:720px;margin:0 auto;padding:0 16px;}
-.points{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:-22px 0 28px;}
+.points{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 28px;}
 .point{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 8px;text-align:center;font-size:12px;}
-.point b{display:block;font-size:20px;}
+.point b{display:block;font-size:17px;color:#0c3f8f;}
 h2{font-family:'Noto Serif JP',serif;font-size:20px;margin:28px 0 12px;letter-spacing:.1em;}
 .products{display:grid;gap:12px;}
 .product{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;grid-template-columns:72px 1fr auto;gap:14px;align-items:center;}
@@ -27,11 +29,23 @@ h2{font-family:'Noto Serif JP',serif;font-size:20px;margin:28px 0 12px;letter-sp
 .pname{font-weight:700;font-size:16px;}
 .pdesc{font-size:12px;color:var(--muted);}
 .price{font-size:18px;font-weight:700;}
+.price{white-space:nowrap;}
 .price small{font-size:11px;font-weight:400;color:var(--muted);}
 .qty{display:flex;align-items:center;gap:6px;}
 .qty button{width:34px;height:34px;border-radius:50%;border:1.5px solid #c4bfaa;background:#fff;font-size:18px;line-height:1;color:var(--ink);}
 .qty button.plus{background:var(--gold);border-color:var(--gold);font-weight:700;}
 .qty span{min-width:20px;text-align:center;font-weight:700;}
+.pcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;grid-template-columns:92px 1fr;gap:12px;}
+.pcard img{width:92px;height:auto;border-radius:8px;}
+.size{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line);}
+.size:first-of-type{margin-top:8px;}
+.size .kg{font-size:13px;color:var(--muted);}
+details{grid-column:1/-1;font-size:13px;}
+summary{cursor:pointer;color:var(--muted);min-height:32px;}
+details table{width:100%;border-collapse:collapse;}
+details th,details td{border:1px solid var(--line);padding:6px 8px;text-align:left;font-weight:400;}
+details th{width:32%;color:var(--muted);}
+.qty button{min-width:44px;min-height:44px;}
 .soldout{color:#b05555;font-size:12px;font-weight:700;}
 .flow{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;font-size:13px;}
 .flow li{margin-left:1.2em;}
@@ -41,7 +55,7 @@ footer a{color:var(--muted);}
 .cartbar-inner{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;}
 .sum{flex:1;font-size:12px;color:var(--muted);}
 .sum b{font-size:18px;color:var(--ink);}
-.checkout{padding:14px 22px;border:none;border-radius:11px;background:var(--ink);color:var(--gold);font-weight:700;font-size:15px;letter-spacing:.08em;}
+.checkout{padding:14px 22px;border:none;border-radius:11px;background:#0c3f8f;color:#fff;font-weight:700;font-size:15px;letter-spacing:.08em;}
 .checkout:disabled{background:#9a9a7a;color:#eee;cursor:not-allowed;}
 .notice{background:#fff8ee;border:1px solid #e8d8b0;color:#8a7040;font-size:12px;border-radius:10px;padding:10px 12px;margin-top:16px;}
 .error{color:#b05555;font-size:12px;}
@@ -49,17 +63,16 @@ footer a{color:var(--muted);}
 </style>
 </head>
 <body>
-<section class="hero">
-  <h1>翔米</h1>
-  <div class="kana">SHOMAI</div>
-  <p>精米したてを、まっすぐ食卓へ。</p>
-</section>
+<section class="hero"><div class="hero-in">
+  <div class="hero-t"><h1>翔米</h1><div class="kana">しょうまい</div><p>1892年創業、<br/>西尾の米屋が<br/>毎日精米。</p></div>
+  <img src="/img/shota.webp" alt="精米機の前に立つ五代目 近藤翔太" width="640" height="853"/>
+</div></section>
 
 <main>
   <div class="points">
-    <div class="point"><b>🌾</b>注文後に精米</div>
-    <div class="point"><b>🚚</b>最短当日発送</div>
-    <div class="point"><b>💳</b>カード・コンビニ払い</div>
+    <div class="point"><b>360日</b>精米しています</div>
+    <div class="point"><b>無洗米</b>サッと1回すすぐ</div>
+    <div class="point"><b>検査員</b>五代目が選ぶ</div>
   </div>
 
   <div id="demoNotice" class="notice" style="display:none;">デモモードで動いています（実際の決済は行われません）。</div>
@@ -72,7 +85,7 @@ footer a{color:var(--muted);}
   <ol class="flow">
     <li>このページでお米を選んでご注文・お支払い</li>
     <li>入金を確認したら、ご注文確認メールをお送りします</li>
-    <li>お店で精米し、ヤマト運輸または日本郵便でお届け</li>
+    <li>店で精米したお米を箱に詰め、ヤマト運輸または日本郵便でお届け</li>
     <li>発送したらお問い合わせ番号をメールでお知らせします</li>
   </ol>
 
@@ -99,15 +112,19 @@ try { cart = JSON.parse(localStorage.getItem('shomai-cart') || '{}'); } catch {}
 function saveCart() { try { localStorage.setItem('shomai-cart', JSON.stringify(cart)); } catch {} }
 
 function render() {
-  document.getElementById('products').innerHTML = products.map((p) => {
-    const q = cart[p.id] || 0;
-    const ctrl = p.stock <= 0 ? '<span class="soldout">売り切れ</span>' :
-      `<div class="qty"><button aria-label="減らす" onclick="add('${p.id}',-1)">−</button><span>${q}</span><button class="plus" aria-label="増やす" onclick="add('${p.id}',1)">＋</button></div>`;
-    return `<div class="product">
-      <div class="bag">${p.weightKg}kg</div>
-      <div><div class="pname">${p.name}</div><div class="pdesc">${p.description}</div></div>
-      <div class="qtywrap"><div class="price">${yen(p.price)}<small> 税込</small></div>${ctrl}</div>
-    </div>`;
+  const groups = [...new Set(products.map((p) => p.group))].map((g) => products.filter((p) => p.group === g));
+  document.getElementById('products').innerHTML = groups.map((ps) => {
+    const a = ps[0];
+    const sizes = ps.map((p) => {
+      const q = cart[p.id] || 0;
+      const ctrl = p.stock <= 0 ? '<span class="soldout">売り切れ</span>' :
+        `<div class="qty"><button aria-label="${p.name}を減らす" onclick="add('${p.id}',-1)">−</button><span>${q}</span><button class="plus" aria-label="${p.name}を増やす" onclick="add('${p.id}',1)">＋</button></div>`;
+      return `<div class="size"><div><div class="kg">${p.weightKg}kg</div><div class="price">${yen(p.price)}<small> 税込</small></div></div>${ctrl}</div>`;
+    }).join('');
+    const label = Object.entries({ ...a.label, 内容量: ps.map((p) => p.weightKg + 'kg').join('・') }).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('');
+    return `<div class="pcard"><img src="${a.photo}" alt="${a.title}の袋" loading="lazy"/>
+      <div><div class="pname">${a.title}</div><div class="pdesc">${a.description}</div>${sizes}</div>
+      <details><summary>お米の表示を見る</summary><table>${label}</table></details></div>`;
   }).join('');
   updateSum();
 }
@@ -150,7 +167,9 @@ fetch('/api/products').then((r) => r.json()).then((j) => {
   products = j.products;
   shipping = j.shipping;
   for (const id of Object.keys(cart)) if (!products.some((p) => p.id === id && p.stock > 0)) delete cart[id];
-  document.getElementById('demoNotice').style.display = j.demo ? 'block' : 'none';
+  const n = document.getElementById('demoNotice');
+  n.style.display = j.demo || !j.open ? 'block' : 'none';
+  n.textContent = j.open && j.demo ? '試しの画面です（実際の決済は行われません）。' : '開店の準備中です。値段と送料は仮の数字で、ご注文はまだお受けできません。';
   document.getElementById('shipNote').textContent =
     `送料は全国一律 1箱${yen(shipping.feePerBox)}（1箱あたり最大${shipping.maxBoxKg}kg）` +
     (shipping.freeShippingFrom ? `。${yen(shipping.freeShippingFrom)}以上のご注文で送料無料。` : '。');

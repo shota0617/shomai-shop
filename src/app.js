@@ -99,7 +99,7 @@ async function route(request) {
 
   if (method === 'GET' && pathname === '/api/products') {
     const { feePerBox, freeShippingFrom, maxBoxKg } = config.shipping;
-    return respond(200, { products: await orders.listProducts(), shipping: { feePerBox, freeShippingFrom, maxBoxKg }, demo: isDemo() });
+    return respond(200, { products: await orders.listProducts(), shipping: { feePerBox, freeShippingFrom, maxBoxKg }, demo: isDemo(), open: config.open });
   }
   if (method === 'POST' && pathname === '/api/quote') return respond(200, await orders.quoteCart((await readJson(request)).items));
   if (method === 'POST' && pathname === '/api/checkout') {

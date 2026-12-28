@@ -1,6 +1,13 @@
 // 翔米ショップの設定。秘密情報は環境変数（.env / Cloudflare のシークレット）で、店の情報・商品はここで管理する。
 // Node.js でも Cloudflare Workers でも動くよう、ファイル読み込みなどはここではしない。
 
+/** 1銘柄につき5kgと10kgの2つを作る */
+const rice = (id, name, variety, p5, p10, description) => [[5, p5, 20], [10, p10, 10]].map(([kg, price, initialStock]) => ({
+  id: `${id}-${kg}kg`, name: `${name} ${kg}kg`, group: id, title: name, weightKg: kg, price, initialStock, description, photo: `/img/${id}.webp`,
+  // 食品表示（精米）。精米時期は袋に印字する。
+  label: { 名称: '精米（無洗米）', 原料玄米: '単一原料米', 産地: '愛知県産', 品種: variety, 産年: '令和8年産', 内容量: `${kg}kg`, 精米時期: '袋に記載', 販売者: '近藤米穀店（愛知県西尾市米津町蓮台3-1）' },
+}));
+
 /** 環境変数から設定を組み立てる */
 function buildConfig(source) {
   const env = (key, fallback = '') => source[key] ?? fallback;
@@ -57,28 +64,28 @@ function buildConfig(source) {
       holidays: list('HOLIDAYS', ''), // 休業日 YYYY-MM-DD,YYYY-MM-DD
       maxBoxKg: Number(env('MAX_BOX_KG', '20')), // 1箱に入れる上限重量
       feePerBox: Number(env('SHIPPING_FEE_PER_BOX', '990')), // 1箱あたり送料（税込・全国一律）
-      freeShippingFrom: Number(env('FREE_SHIPPING_FROM', '10000')), // この金額以上で送料無料（0で無効）
+      freeShippingFrom: Number(env('FREE_SHIPPING_FROM', '0')), // この金額以上で送料無料（0で無効。赤字になりやすいので、運賃の契約が決まるまで0）
       timeSlots: ['指定なし', '午前中', '14-16時', '16-18時', '18-20時', '19-21時'],
     },
 
     shop: {
       name: '翔米',
       nameKana: 'ショウマイ',
-      tagline: '精米したてを、まっすぐ食卓へ。',
+      tagline: '西尾の米屋から、毎日精米のお米を。',
       sender: {
         // ご依頼主（送り状に印字される差出人）
         name: env('SENDER_NAME', '近藤米穀店 らいすぴあ'),
         nameKana: env('SENDER_NAME_KANA', 'ｺﾝﾄﾞｳﾍﾞｲｺｸﾃﾝ'),
-        zip: env('SENDER_ZIP', '000-0000'),
-        address: env('SENDER_ADDRESS', '愛知県○○市○○町1-2-3'),
-        tel: env('SENDER_TEL', '000-000-0000'),
+        zip: env('SENDER_ZIP', '445-0802'),
+        address: env('SENDER_ADDRESS', '愛知県西尾市米津町蓮台3-1'),
+        tel: env('SENDER_TEL', '0563-54-4001'),
       },
       // 特定商取引法に基づく表記（公開前に必ず実情報へ書き換えること）
       legal: {
-        販売業者: env('LEGAL_SELLER', '近藤米穀店'),
-        運営責任者: env('LEGAL_MANAGER', '（要記入）'),
-        所在地: env('LEGAL_ADDRESS', '（要記入）'),
-        電話番号: env('LEGAL_TEL', '（要記入）'),
+        販売業者: env('LEGAL_SELLER', '近藤米穀店（らいすぴあ）'),
+        運営責任者: env('LEGAL_MANAGER', '近藤 翔太'),
+        所在地: env('LEGAL_ADDRESS', '〒445-0802 愛知県西尾市米津町蓮台3-1'),
+        電話番号: env('LEGAL_TEL', '0563-54-4001（9:00〜19:30、日曜休み）'),
         メールアドレス: env('LEGAL_EMAIL', '（要記入）'),
         販売価格: '各商品ページに記載（税込）',
         商品代金以外の必要料金: '送料（1箱ごと・全国一律、一定額以上で無料）、コンビニ払い手数料はかかりません',
@@ -89,11 +96,17 @@ function buildConfig(source) {
       },
     },
 
-    // 商品マスタ。価格は仮。id は変えないこと（注文データに残るため）。
+    // 公開の止め具。SHOP_OPEN=1 にするまで、本番では注文も決済も受け付けない（見るだけ）。
+    open: env('SHOP_OPEN') === '1',
+    demo: env('SHOP_DEMO') === '1',
+
+    // 商品マスタ。価格は店頭価格（2026-12-14の価格表）を仮に入れてある。通販の価格は店主が決める。
+    // id は公開したら変えないこと（注文データに残るため）。
     products: [
-      { id: 'shomai-2kg', name: '翔米 2kg', weightKg: 2, price: 1980, initialStock: 50, description: 'まずはお試しに。' },
-      { id: 'shomai-5kg', name: '翔米 5kg', weightKg: 5, price: 4280, initialStock: 50, description: 'いちばん人気。ご家庭の定番に。' },
-      { id: 'shomai-10kg', name: '翔米 10kg', weightKg: 10, price: 8280, initialStock: 30, description: 'たっぷり食べるご家庭に。' },
+      ...rice('nodoka', '翔米 のどか', 'コシヒカリ', 2300, 4500, '炊きたてのつやと、ほどよい粘り。'),
+      ...rice('milky', '翔米 ミルキークイーン', 'ミルキークイーン', 2350, 4600, 'もっちりした食感。冷めてもかたくなりにくい。'),
+      ...rice('kaori', '翔米 あいちのかおり', 'あいちのかおり', 2200, 4300, '大きめの粒で、あっさり。毎日のおかずに合う。'),
+      // 西尾にこまる：店頭価格の記録が無いので、店主が値段を決めたら足す（写真は /img/nikomaru.webp）。
     ],
   };
 }
@@ -109,4 +122,5 @@ export function initConfig(source) {
 
 initConfig(globalThis.process?.env);
 
-export const isDemo = () => !config.stripe.secretKey;
+// 試しの動き（擬似決済・パスワードなしの管理画面）は、手元で npm start した時だけ。公開先では決して動かさない。
+export const isDemo = () => config.demo && !config.stripe.secretKey;
