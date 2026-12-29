@@ -45,7 +45,10 @@ export async function quoteCart(rawItems, method = 'ship') {
   const subtotal = items.reduce((n, i) => n + i.price * i.quantity, 0);
   const boxes = packBoxes(items, config.shipping.maxBoxKg);
   const fee = method === PICKUP ? 0 : shippingFee(subtotal, boxes.length, config.shipping);
-  return { items, subtotal, boxCount: boxes.length, shippingFee: fee, total: subtotal + fee };
+  // いまの箱に、あと何kg入るか（いちばん軽い商品も入らない時は0）
+  const room = Math.max(0, ...boxes.map((b) => config.shipping.maxBoxKg - b.weightKg));
+  const roomKg = room >= Math.min(...config.products.map((p) => p.weightKg)) ? room : 0;
+  return { items, subtotal, boxCount: boxes.length, boxes, roomKg, shippingFee: fee, total: subtotal + fee };
 }
 
 /** 決済ページのURLを返す */

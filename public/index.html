@@ -90,6 +90,41 @@ details.guide{background:#fff;border:2px solid #0c3f8f;border-radius:14px;margin
 .also button{display:block;min-height:44px;border:none;background:none;color:#0c3f8f;font-size:15px;font-weight:700;text-decoration:underline;padding:0;text-align:left;}
 .said{font-size:15px;font-weight:700;color:#2f6b45;margin-top:8px;}
 .said:empty{display:none;}
+body:has(dialog[open]){overflow:hidden;}
+.cart{width:min(560px,100%);max-width:none;max-height:92dvh;margin:auto;border:none;border-radius:18px;background:var(--paper);color:var(--ink);font-size:16px;overflow:hidden;}
+.cart[open]{display:flex;flex-direction:column;}
+.cart::backdrop{background:rgba(20,30,50,.55);}
+.cart-top{display:flex;justify-content:space-between;align-items:center;padding:8px 8px 8px 16px;background:#0c3f8f;color:#fff;}
+.cart-top h2{margin:0;font-size:20px;outline:none;}
+.cart-top button{min-width:72px;min-height:48px;border:none;background:none;color:#fff;font-size:16px;font-weight:700;}
+.cart-in{flex:1;overflow-y:auto;padding:12px 16px 20px;overscroll-behavior:contain;}
+.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;}
+.box h3{font-size:16px;margin-bottom:4px;}
+.line{display:grid;grid-template-columns:60px 1fr;gap:4px 12px;}
+.line img{width:60px;height:auto;border-radius:8px;}
+.line b{display:block;font-size:17px;line-height:1.5;}
+.line-b{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.line-b strong{font-size:18px;white-space:nowrap;}
+.qty button:disabled{opacity:.35;cursor:default;}
+.del,.change{min-width:52px;min-height:44px;border:none;background:none;color:#0c3f8f;font-size:15px;font-weight:700;text-decoration:underline;}
+.change{padding:0;}
+.cart button:focus-visible,.checkout:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
+.packs{list-style:none;font-size:15px;}
+.packs li+li{border-top:1px solid var(--line);margin-top:6px;padding-top:6px;}
+.room{color:#2f6b45;font-size:15px;font-weight:700;margin-top:8px;}
+.sums{display:grid;grid-template-columns:1fr auto;gap:6px 0;}
+.cart .pdesc{font-size:15px;}
+.pay-sum{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;font-weight:700;}
+.pay-sum b{font-size:24px;line-height:1.3;}
+.pay-sum small{font-size:14px;font-weight:400;}
+.sums dd{text-align:right;white-space:nowrap;}
+.sums .all{border-top:1px solid var(--line);padding-top:8px;font-weight:700;}
+.sums dd.all{font-size:24px;line-height:1.3;}
+.cart-pay{padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);}
+.cart-pay .checkout{width:100%;min-height:56px;font-size:18px;}
+.cart .error{font-size:16px;font-weight:700;color:#a33d3d;}
+.cart .error:empty,.cart .said:empty{display:none;}
+@media (max-width:480px){.cart{height:100dvh;max-height:none;border-radius:0;}}
 @media (max-width:480px){.hero h1{font-size:44px}.product{grid-template-columns:56px 1fr;}.bag{width:56px;height:56px;font-size:14px}.product .qtywrap{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}}
 </style>
 </head>
@@ -116,7 +151,7 @@ details.guide{background:#fff;border:2px solid #0c3f8f;border-radius:14px;margin
   <div class="products" id="products"><p class="pdesc">読み込み中…</p></div>
   <p class="pdesc" id="shipNote" style="margin-top:10px;"></p>
 
-  <h2>受け取り方を選ぶ</h2>
+  <h2 id="ways">受け取り方を選ぶ</h2>
   <div class="ways">
     <label class="way"><b><input type="radio" name="way" value="ship" checked/>宅配</b>ご自宅へ届く</label>
     <label class="way"><b><input type="radio" name="way" value="pickup"/>お店で受け取り</b>送料なし。車に乗ったままでも受け取れます</label>
@@ -150,9 +185,23 @@ details.guide{background:#fff;border:2px solid #0c3f8f;border-radius:14px;margin
 <div class="cartbar">
   <div class="cartbar-inner">
     <div class="sum" id="sum">お米を選んでください</div>
-    <button class="checkout" id="checkoutBtn" disabled onclick="checkout()">購入手続きへ</button>
+    <button class="checkout" id="checkoutBtn" disabled onclick="openCart()">カゴを見る</button>
   </div>
 </div>
+
+<dialog class="cart" id="cart" aria-labelledby="cartTitle">
+  <div class="cart-top"><h2 id="cartTitle" tabindex="-1">カゴの中</h2><button type="button" onclick="closeCart()">とじる</button></div>
+  <div class="cart-in">
+    <p class="said" id="cartSaid" role="status"></p>
+    <div id="cartLines"></div>
+    <div id="cartRest">
+      <div class="box"><h3>受け取り方</h3><div id="cartWay"></div><button type="button" class="change" onclick="changeWay()">受け取り方を変える</button></div>
+      <div class="box" id="cartPacks"></div>
+      <div class="box" id="cartSums"></div>
+    </div>
+  </div>
+  <div class="cart-pay" id="cartPay"><p class="error" id="cartError" role="alert"></p><p class="pay-sum" id="paySum" aria-live="polite"></p><button type="button" class="checkout" id="payBtn" disabled onclick="checkout()">購入手続きへ</button></div>
+</dialog>
 
 <script>
 const yen = (n) => n.toLocaleString('ja-JP') + '円';
@@ -184,9 +233,10 @@ function render() {
   updateSum();
 }
 
+const most = (p) => Math.min(p.stock, 50); // 1つのお米で買える数の上限（サーバーの決まりと同じ）
 function add(id, d) {
   const p = products.find((x) => x.id === id);
-  const next = Math.max(0, Math.min(p.stock, (cart[id] || 0) + d));
+  const next = Math.max(0, Math.min(most(p), (cart[id] || 0) + d));
   if (next) cart[id] = next; else delete cart[id];
   saveCart();
   render();
@@ -223,29 +273,91 @@ function putGuide(id) {
   $('guideSaid').textContent = (cart[id] || 0) > before ? `${p.name}を入れました（いま${cart[id]}つ）` : `${p.name}は、いま${p.stock}つまでです`;
 }
 
+const cartItems = () => Object.entries(cart).map(([productId, quantity]) => ({ productId, quantity }));
 let quoteSeq = 0;
 async function updateSum() {
-  const items = Object.entries(cart).map(([productId, quantity]) => ({ productId, quantity }));
-  const btn = document.getElementById('checkoutBtn');
-  const sum = document.getElementById('sum');
-  if (!items.length) { sum.textContent = 'お米を選んでください'; btn.disabled = true; return; }
+  const items = cartItems();
+  const sum = $('sum');
   const seq = ++quoteSeq;
-  const r = await fetch('/api/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, method: way() }) });
-  const q = await r.json();
+  $('checkoutBtn').disabled = !items.length;
+  $('payBtn').disabled = true; // 新しい合計が出るまでは進ませない
+  $('cartError').textContent = '';
+  showLines();
+  if (!items.length) { sum.textContent = 'お米を選んでください'; return; }
+  let q;
+  try {
+    const r = await fetch('/api/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, method: way() }) });
+    q = await r.json();
+  } catch { q = { error: '合計を出せませんでした。電波のよい所で、もう一度お試しください。' }; }
   if (seq !== quoteSeq) return;
-  if (!r.ok) { sum.innerHTML = `<span class="error">${q.error}</span>`; btn.disabled = true; return; }
+  if (q.error) {
+    sum.innerHTML = '<span class="error"></span>';
+    sum.firstChild.textContent = $('cartError').textContent = q.error;
+    $('cartPacks').hidden = $('cartSums').hidden = true;
+    $('paySum').textContent = '';
+    return;
+  }
   sum.innerHTML = `合計 <b>${yen(q.total)}</b><br/>${way() === 'pickup' ? 'お店で受け取り・送料なし' : `送料${q.shippingFee ? yen(q.shippingFee) : '無料'}（${q.boxCount}箱）込み`}`;
-  btn.disabled = false;
+  showSums(q);
+  $('payBtn').disabled = false;
+}
+
+// カゴの画面：中身を直すと、箱の数・送料・合計を出し直す
+function showLines() {
+  const ids = products.filter((p) => cart[p.id]);
+  const focus = document.activeElement?.dataset?.key;
+  $('cartLines').innerHTML = ids.map((p) => {
+    const n = cart[p.id];
+    return `<div class="box line"><img src="${p.photo}" alt=""/><div><b>${p.name}</b><span class="pdesc">1つ ${yen(p.price)}（税込）</span></div>
+      <div class="line-b"><div class="qty"><button type="button" data-key="${p.id}-" aria-label="${p.name}を減らす" ${n > 1 ? '' : 'disabled'} onclick="add('${p.id}',-1)">−</button><span>${n}</span><button type="button" class="plus" data-key="${p.id}+" aria-label="${p.name}を増やす" ${n < most(p) ? '' : 'disabled'} onclick="add('${p.id}',1)">＋</button></div>
+      <button type="button" class="del" aria-label="${p.name}をカゴから消す" onclick="removeLine('${p.id}')">消す</button><strong>${yen(p.price * n)}</strong></div>
+      ${n < most(p) ? '' : `<p class="pdesc" style="grid-column:1/-1">いまは${most(p)}つまでです</p>`}</div>`;
+  }).join('') || '<div class="box"><p>カゴは空です。</p><button type="button" class="change" onclick="closeCart()">お米を選ぶ</button></div>';
+  $('cartRest').hidden = $('cartPay').hidden = !ids.length;
+  if (focus) (document.querySelector(`[data-key="${focus}"]:not(:disabled)`) ?? $('cartTitle')).focus();
+}
+function removeLine(id) {
+  add(id, -cart[id]);
+  $('cartSaid').textContent = `${products.find((p) => p.id === id).name}を消しました`;
+  $('cartTitle').focus();
+}
+function showSums(q) {
+  const pickup = way() === 'pickup';
+  $('cartWay').innerHTML = pickup
+    ? `<b>お店で受け取り</b><br/>${stores.find((x) => x.id === $('store').value).name}<br/>${jdate($('pdate').value)}　${$('slot').value}`
+    : '<b>宅配</b><br/>お届け先は、次の画面で入れていただきます。';
+  $('cartPacks').hidden = pickup;
+  $('cartSums').hidden = false;
+  $('cartPacks').innerHTML = `<h3>箱の数：${q.boxCount}箱</h3><ul class="packs">${q.boxes.map((b, i) => `<li>${i + 1}箱目（${b.weightKg}kg）<br/>${b.contents.map((c) => `${c.name} × ${c.quantity}`).join('<br/>')}</li>`).join('')}</ul>
+    ${q.shippingFee && q.roomKg ? `<p class="room">あと${q.roomKg}kgまで、送料は同じです</p>` : ''}`;
+  $('paySum').innerHTML = `<span>合計 <small>${pickup ? '送料なし' : '送料込み'}</small></span><b>${yen(q.total)}</b>`;
+  const fee = pickup ? 'なし' : q.shippingFee ? yen(q.shippingFee) : '無料';
+  $('cartSums').innerHTML = `<dl class="sums"><dt>お米の代金</dt><dd>${yen(q.subtotal)}</dd><dt>送料${!pickup && q.shippingFee ? `（${q.boxCount}箱）` : ''}</dt><dd>${fee}</dd><dt class="all">合計（税込）</dt><dd class="all">${yen(q.total)}</dd></dl>`;
+}
+function openCart() {
+  $('cartSaid').textContent = '';
+  updateSum();
+  if (!$('cart').open) $('cart').showModal();
+  $('cartTitle').focus();
+}
+// 支払いの画面から「戻る」で来た時に、ボタンを押せるように戻す
+addEventListener('pageshow', (e) => { if (e.persisted) { $('payBtn').textContent = '購入手続きへ'; updateSum(); } });
+const closeCart = () => $('cart').close();
+function changeWay() {
+  closeCart();
+  $('ways').scrollIntoView({ block: 'start' });
+  document.querySelector('input[name=way]:checked').focus({ preventScroll: true });
 }
 
 async function checkout() {
-  const btn = document.getElementById('checkoutBtn');
+  const btn = $('payBtn');
   btn.disabled = true;
   btn.textContent = '準備中…';
-  const items = Object.entries(cart).map(([productId, quantity]) => ({ productId, quantity }));
+  $('cartError').textContent = '';
+  const items = cartItems();
   const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, method: way(), pickup: way() === 'pickup' ? { store: $('store').value, date: $('pdate').value, slot: $('slot').value } : undefined }) });
   const j = await r.json();
-  if (!r.ok) { $('sum').innerHTML = `<span class="error" role="alert">${j.error}</span>`; btn.disabled = false; btn.textContent = '購入手続きへ'; return; }
+  if (!r.ok) { $('cartError').textContent = j.error; btn.disabled = false; btn.textContent = '購入手続きへ'; return; }
   location.href = j.url;
 }
 
@@ -270,19 +382,29 @@ fetch('/api/products').then((r) => r.json()).then((j) => {
   $('store').innerHTML = opts(stores.map((x) => [x.id, x.name]));
   showStore();
   // 受付係が案内に使うリンク：/?cart=nodoka-5kg:1,kaori-10kg:2&way=pickup
+  // 開くと、カゴの画面が先に出る
   const link = new URLSearchParams(location.search);
   if (link.has('cart')) {
     cart = {};
     for (const x of link.get('cart').split(',')) {
       const [id, n] = x.split(':');
       const p = products.find((y) => y.id === id);
-      if (p && Number(n) > 0) cart[id] = Math.min(p.stock, Math.floor(Number(n)));
+      if (p && Number(n) > 0) cart[id] = Math.floor(Number(n));
     }
     saveCart();
   }
   if (link.get('way') === 'pickup') document.querySelector('input[value=pickup]').checked = true;
   $('pick').hidden = way() !== 'pickup';
-  for (const id of Object.keys(cart)) if (!products.some((p) => p.id === id && p.stock > 0)) delete cart[id];
+  // 前に入れたお米が減っていたら、いま買える数に直して知らせる
+  let fixed = false;
+  for (const id of Object.keys(cart)) {
+    const p = products.find((x) => x.id === id);
+    const n = p ? Math.min(cart[id], most(p)) : 0;
+    if (n === cart[id]) continue;
+    if (n > 0) cart[id] = n; else delete cart[id];
+    fixed = true;
+  }
+  if (fixed) saveCart();
   const n = document.getElementById('demoNotice');
   n.style.display = j.demo || !j.open ? 'block' : 'none';
   n.textContent = j.open && j.demo ? '試しの画面です（実際の決済は行われません）。' : '開店の準備中です。値段と送料は仮の数字で、ご注文はまだお受けできません。';
@@ -290,6 +412,10 @@ fetch('/api/products').then((r) => r.json()).then((j) => {
     `宅配の送料は全国一律 1箱${yen(shipping.feePerBox)}（1箱あたり最大${shipping.maxBoxKg}kg）` +
     (shipping.freeShippingFrom ? `。${yen(shipping.freeShippingFrom)}以上のご注文で送料無料。` : '。');
   render();
+  if (link.has('cart') || fixed) {
+    openCart();
+    if (fixed) $('cartSaid').textContent = '在庫に合わせて、カゴの中を直しました。数をお確かめください。';
+  }
 });
 </script>
 </body>

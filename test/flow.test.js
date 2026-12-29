@@ -271,3 +271,19 @@ test('銘柄えらびの質問と答えを、画面に渡す', async () => {
   assert.equal(j.guide.questions.length, 2);
   assert.deepEqual(j.guide.picks['mochi:bento'], ['milky', 'nodoka']);
 });
+
+test('カゴ：箱の中身と「あと何kgまで同じ送料」が、送料の計算と合う', async () => {
+  const quote = async (items, method = 'ship') => (await post('/api/quote', { items, method })).json();
+  const a = await quote([{ productId: 'nodoka-10kg', quantity: 2 }, { productId: 'kaori-5kg', quantity: 1 }]);
+  assert.equal(a.boxes.length, a.boxCount);
+  assert.deepEqual(a.boxes.map((b) => b.weightKg), [20, 5]);
+  assert.equal(a.total, a.subtotal + a.shippingFee);
+  assert.equal(a.roomKg, 15);
+  // すすめた重さまで足しても、箱も送料も増えない。それを超えると増える。
+  const b = await quote([{ productId: 'nodoka-10kg', quantity: 3 }, { productId: 'kaori-5kg', quantity: 2 }]);
+  assert.equal(b.shippingFee, a.shippingFee);
+  assert.equal(b.roomKg, 0);
+  const c = await quote([{ productId: 'nodoka-10kg', quantity: 3 }, { productId: 'kaori-5kg', quantity: 3 }]);
+  assert.ok(c.shippingFee > b.shippingFee);
+  assert.equal((await quote([{ productId: 'kaori-5kg', quantity: 1 }], 'pickup')).shippingFee, 0);
+});
