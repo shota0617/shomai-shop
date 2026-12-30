@@ -9,6 +9,7 @@ import { tick } from './jobs.js';
 import * as orders from './orders.js';
 import * as desk from './desk.js';
 import { pickupOptions } from './pickup.js';
+import { legalPage, returnsPage, privacyPage } from './pages.js';
 
 const BODY_LIMIT = 1_000_000;
 
@@ -90,13 +91,6 @@ ${address}
 <button>支払う（デモ）</button></form></body></html>`;
 }
 
-function legalPage() {
-  const rows = Object.entries(config.shop.legal).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
-  return `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>特定商取引法に基づく表記｜翔米</title>
-<style>body{font-family:sans-serif;background:#f5f2eb;color:#2d2d1e;padding:16px;line-height:1.7}main{max-width:640px;margin:auto}table{border-collapse:collapse;background:#fff;width:100%}th,td{border:1px solid #e8e4d8;padding:10px;font-size:14px;text-align:left;vertical-align:top}th{width:32%;background:#faf8f2}</style></head>
-<body><main><h1 style="font-size:18px">特定商取引法に基づく表記</h1><table>${rows}</table><p><a href="/">← 翔米 トップへ</a></p></main></body></html>`;
-}
-
 async function route(request) {
   const url = new URL(request.url);
   const { pathname } = url;
@@ -138,6 +132,8 @@ async function route(request) {
   }
   if (method === 'POST' && pathname === '/webhooks/stripe') return handleStripeWebhook(request);
   if (method === 'GET' && pathname === '/legal') return html(legalPage());
+  if (method === 'GET' && pathname === '/returns') return html(returnsPage());
+  if (method === 'GET' && pathname === '/privacy') return html(privacyPage());
 
   if (isDemo() && pathname === '/demo/pay') {
     if (method === 'GET') return html(demoPayPage(url.searchParams.get('session') ?? '', url.searchParams.has('pickup')));

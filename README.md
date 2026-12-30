@@ -108,6 +108,7 @@ src/db.js        データベース（Cloudflare は D1、Node.js は SQLite）
 src/orders.js    注文の流れ（見積り→入金→業者送信→発送通知）
 src/jobs.js      毎日の自動処理（締め時刻・夕方）
 src/carriers.js  ヤマト／日本郵便向けCSV、伝票番号の読み取り
+src/pages.js     決まりのページ（特定商取引法・返品・個人情報）
 src/packing.js   箱詰め・送料
 src/calendar.js  営業日・発送日（日本時間）
 src/emails.js    メール文面

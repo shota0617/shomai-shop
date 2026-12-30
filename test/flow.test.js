@@ -287,3 +287,34 @@ test('カゴ：箱の中身と「あと何kgまで同じ送料」が、送料の
   assert.ok(c.shippingFee > b.shippingFee);
   assert.equal((await quote([{ productId: 'kaori-5kg', quantity: 1 }], 'pickup')).shippingFee, 0);
 });
+
+test('決まりのページ：決まっていない所は「確認中」、決まったら文が出る', async () => {
+  const get = async (p) => { const r = await fetch(base + p); assert.equal(r.status, 200, p); return r.text(); };
+  const { rules, undecided, legal } = config.shop;
+  const kept = { rules: { ...rules }, undecided: [...undecided], email: legal.メールアドレス, open: config.open };
+  config.open = false;
+  for (const p of ['/legal', '/returns', '/privacy']) {
+    const t = await get(p);
+    assert.match(t, /noindex/);
+    assert.match(t, /開店の準備中/);
+    assert.match(t, /class="wait">確認中/);
+  }
+  // 店主が決めていない返品の約束は、どこにも出さない
+  for (const p of ['/legal', '/returns']) assert.doesNotMatch(await get(p), /7日以内|お受けできません|当店負担/);
+  // 送料は、実際の計算と同じ数字を出す
+  assert.match(await get('/legal'), new RegExp(`1箱 ${config.shipping.feePerBox.toLocaleString('ja-JP')}円`));
+  try {
+    Object.assign(rules, { cancel: 'ためしの決まり<b>', defect: 'い', returns: 'う', refund: 'え' });
+    config.shop.undecided = [];
+    legal.メールアドレス = 'shop@example.com';
+    const t = await get('/returns');
+    assert.match(t, /ためしの決まり&lt;b&gt;/);
+    assert.doesNotMatch(t, /class="wait"/);
+    assert.doesNotMatch(await get('/legal'), /class="wait"/);
+  } finally {
+    Object.assign(rules, kept.rules);
+    config.shop.undecided = kept.undecided;
+    legal.メールアドレス = kept.email;
+    config.open = kept.open;
+  }
+});
