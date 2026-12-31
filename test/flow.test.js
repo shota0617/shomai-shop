@@ -318,3 +318,16 @@ test('決まりのページ：決まっていない所は「確認中」、決�
     config.open = kept.open;
   }
 });
+
+test('いつ届くか：注文の前に見せる発送日と、入金の後に決まる発送日が同じ', async () => {
+  const { delivery, pickup } = await (await fetch(`${base}/api/products`)).json();
+  assert.equal(delivery.arrivals.length, 2);
+  for (const s of pickup) for (const r of s.closed) assert.ok(!s.dates.some((d) => d >= r.from && d <= r.to), s.id);
+  const items = [{ productId: 'milky-5kg', quantity: 1 }];
+  const { url } = await (await post('/api/checkout', { items })).json();
+  const session = new URL(url).searchParams.get('session');
+  const quote = await (await post('/api/quote', { items })).json();
+  await fetch(`${base}/demo/pay`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ session, name: '山田 花子', email: 'hanako@example.com', phone: '090-1111-2222', zip: '4600001', address1: '愛知県名古屋市中区三の丸1-1' }) });
+  const order = await (await getDb()).get('SELECT ship_date FROM orders WHERE session_id = ?', session);
+  assert.equal(order.ship_date, quote.delivery.shipDate);
+});

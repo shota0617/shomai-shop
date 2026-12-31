@@ -8,6 +8,9 @@ const rice = (id, name, variety, p5, p10, description) => [[5, p5, 20], [10, p10
   label: { 名称: '精米（無洗米）', 原料玄米: '単一原料米', 産地: '愛知県産', 品種: variety, 産年: '令和8年産', 内容量: `${kg}kg`, 精米時期: '袋に記載', 販売者: '近藤米穀店（愛知県西尾市米津町蓮台3-1）' },
 }));
 
+// 米津本店の年始の休み。宅配も米津から送るので、同じ日は発送しない。毎年、ここを新しい年に直す。
+const YONEZU_HOLIDAYS = '2027-01-01,2027-01-02,2027-01-03,2027-01-04,2027-01-05';
+
 /** 環境変数から設定を組み立てる */
 function buildConfig(source) {
   const env = (key, fallback = '') => source[key] ?? fallback;
@@ -61,7 +64,11 @@ function buildConfig(source) {
       cutoff: env('SHIP_CUTOFF', '12:00'), // この時刻までの入金分は当日発送。同時刻に業者へデータ送信。
       shippedNoticeAt: env('SHIPPED_NOTICE_AT', '18:00'), // 発送日のこの時刻に「発送しました」メール
       closedWeekdays: list('CLOSED_WEEKDAYS', '0').map(Number), // 0=日曜
-      holidays: list('HOLIDAYS', ''), // 休業日 YYYY-MM-DD,YYYY-MM-DD
+      // 発送を休む日 YYYY-MM-DD,YYYY-MM-DD。HOLIDAYS が空なら、米津本店の休みと同じ
+      holidays: list(env('HOLIDAYS') ? 'HOLIDAYS' : 'HOLIDAYS_YONEZU', YONEZU_HOLIDAYS),
+      // 発送の何日後に届くかのめやす（2026-12-31 にヤマトとゆうパックの公式の検索で、名古屋から各地の中心の町あてを見た物）。
+      // 運送会社が決まったら、西尾から出した時の日数で見直す。
+      arrival: [{ area: '北海道・沖縄のほか', days: 1 }, { area: '北海道・沖縄', days: 2 }],
       maxBoxKg: Number(env('MAX_BOX_KG', '20')), // 1箱に入れる上限重量
       feePerBox: Number(env('SHIPPING_FEE_PER_BOX', '990')), // 1箱あたり送料（税込・全国一律）
       freeShippingFrom: Number(env('FREE_SHIPPING_FROM', '0')), // この金額以上で送料無料（0で無効。赤字になりやすいので、運賃の契約が決まるまで0）
@@ -78,7 +85,7 @@ function buildConfig(source) {
       slots: ['開店〜12時', '12〜15時', '15〜18時', '18時〜閉店'],
       listAt: env('PICKUP_LIST_AT', '08:00'), // この時刻に、きょうの受け取りの一覧を店主へメール
       stores: {
-        yonezu: { name: '近藤米穀店（米津本店）', address: '西尾市米津町蓮台3-1', hours: '9:00〜19:30・日曜休み', closedWeekdays: [0], holidays: list('HOLIDAYS_YONEZU', '2027-01-01,2027-01-02,2027-01-03,2027-01-04,2027-01-05') },
+        yonezu: { name: '近藤米穀店（米津本店）', address: '西尾市米津町蓮台3-1', hours: '9:00〜19:30・日曜休み', closedWeekdays: [0], holidays: list('HOLIDAYS_YONEZU', YONEZU_HOLIDAYS) },
         nagayoshi: { name: 'らいすぴあ秀幸（永吉店）', address: '西尾市永吉4丁目62', hours: '10:00〜19:00・日曜も営業', closedWeekdays: [], holidays: list('HOLIDAYS_NAGAYOSHI', '2027-01-01,2027-01-02,2027-01-03') },
       },
     },

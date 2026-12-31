@@ -7,7 +7,8 @@ import { shipDateFor, jstParts } from '../src/calendar.js';
 import { packBoxes, shippingFee, boxSizeFor } from '../src/packing.js';
 import { verifyWebhook, encodeForm } from '../src/stripe.js';
 import { buildCarrierCsv, parseTrackingText } from '../src/carriers.js';
-import { config } from '../src/config.js';
+import { config, initConfig } from '../src/config.js';
+import { closedRanges, deliveryPlan } from '../src/delivery.js';
 import { fromStripeSession } from '../src/orders.js';
 
 const rules = { cutoff: '12:00', closedWeekdays: [0], holidays: ['2026-10-12'] };
@@ -127,4 +128,26 @@ test('銘柄えらび：どの答えの組み合わせでも、売っている�
   assert.equal(guide.picks['mochi:bento'][0], 'milky');
   assert.equal(guide.picks['any:washoku'][0], 'nodoka');
   assert.equal(guide.picks['assari:curry'][0], 'kaori');
+});
+
+test('いつ届くか：年始は休み明けに発送。締め時刻、日曜、月またぎも合う', () => {
+  try {
+    initConfig({}); // 店の本当の休み（HOLIDAYS が空の時は、米津本店と同じ）
+    const newYear = deliveryPlan(jst('2027-01-01T00:40'));
+    assert.equal(newYear.shipDate, '2027-01-06');
+    assert.deepEqual(newYear.arrivals.map((a) => a.date), ['2027-01-07', '2027-01-08']);
+    assert.deepEqual(newYear.closed, [{ from: '2027-01-01', to: '2027-01-05' }, { from: '2027-01-10', to: '2027-01-10' }]);
+    assert.equal(deliveryPlan(jst('2027-01-06T11:59')).shipDate, '2027-01-06');
+    assert.equal(deliveryPlan(jst('2027-01-06T12:00')).shipDate, '2027-01-07');
+    const sat = deliveryPlan(jst('2027-01-30T12:00')); // 土曜の昼すぎ → 日曜は休み → 月曜
+    assert.equal(sat.shipDate, '2027-02-01');
+    assert.deepEqual(sat.arrivals.map((a) => a.date), ['2027-02-02', '2027-02-03']);
+    initConfig({ HOLIDAYS: '', HOLIDAYS_YONEZU: '2027-08-13' });
+    assert.deepEqual(config.shipping.holidays, ['2027-08-13']);
+    initConfig({ HOLIDAYS: '2027-08-14' });
+    assert.deepEqual(config.shipping.holidays, ['2027-08-14']);
+  } finally {
+    initConfig(process.env);
+  }
+  assert.deepEqual(closedRanges('2026-10-05', 6, rules), []);
 });

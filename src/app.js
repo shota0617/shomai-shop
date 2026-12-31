@@ -9,6 +9,7 @@ import { tick } from './jobs.js';
 import * as orders from './orders.js';
 import * as desk from './desk.js';
 import { pickupOptions } from './pickup.js';
+import { deliveryPlan } from './delivery.js';
 import { legalPage, returnsPage, privacyPage } from './pages.js';
 
 const BODY_LIMIT = 1_000_000;
@@ -98,11 +99,11 @@ async function route(request) {
 
   if (method === 'GET' && pathname === '/api/products') {
     const { feePerBox, freeShippingFrom, maxBoxKg } = config.shipping;
-    return respond(200, { products: await orders.listProducts(), shipping: { feePerBox, freeShippingFrom, maxBoxKg }, pickup: pickupOptions(), guide: config.guide, demo: isDemo(), open: config.open });
+    return respond(200, { products: await orders.listProducts(), shipping: { feePerBox, freeShippingFrom, maxBoxKg }, delivery: deliveryPlan(), pickup: pickupOptions(), guide: config.guide, demo: isDemo(), open: config.open });
   }
   if (method === 'POST' && pathname === '/api/quote') {
     const b = await readJson(request);
-    return respond(200, await orders.quoteCart(b.items, b.method));
+    return respond(200, { ...await orders.quoteCart(b.items, b.method), delivery: deliveryPlan() });
   }
   if (method === 'POST' && pathname === '/api/checkout') {
     const b = await readJson(request);

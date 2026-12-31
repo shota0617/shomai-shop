@@ -1,6 +1,7 @@
 // 店・ドライブスルーでの受け取り。お店ごとの受け取れる日を計算し、注文と結び付ける。
 import { config } from './config.js';
 import { jstParts, addDays, isBusinessDay } from './calendar.js';
+import { closedRanges } from './delivery.js';
 
 export const PICKUP = 'pickup'; // orders.carrier に入れる印（宅配の処理に混ざらないようにする）
 
@@ -13,7 +14,7 @@ export function pickupOptions(now = new Date()) {
       const d = addDays(date, i);
       if (isBusinessDay(d, s)) dates.push(d);
     }
-    return { id, name: s.name, address: s.address, hours: s.hours, dates, slots: config.pickup.slots };
+    return { id, name: s.name, address: s.address, hours: s.hours, dates, closed: closedRanges(addDays(date, config.pickup.leadDays), config.pickup.maxDays - config.pickup.leadDays + 1, s), slots: config.pickup.slots };
   });
 }
 

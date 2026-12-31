@@ -9,6 +9,7 @@
 <style>
 :root{--ink:#2d2d1e;--gold:#ffd84d;--paper:#f5f2eb;--line:#e8e4d8;--muted:#6a6a54;--green:#5b8a6b;}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+[hidden]{display:none!important;}
 body{font-family:'Noto Sans JP','Hiragino Sans',sans-serif;background:var(--paper);color:var(--ink);line-height:1.7;padding-bottom:110px;}
 button{font-family:inherit;cursor:pointer;}
 .hero{position:relative;background:#0c3f8f;color:#fff;overflow:hidden;}
@@ -55,6 +56,14 @@ details th{width:32%;color:var(--muted);}
 .pick{display:grid;gap:10px;margin-top:12px;}
 .pick label{font-size:14px;font-weight:700;}
 .pick select{display:block;width:100%;min-height:48px;font:inherit;font-weight:400;font-size:16px;border:1.5px solid #c4bfaa;border-radius:10px;padding:6px 10px;background:#fff;color:var(--ink);}
+.when{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;font-size:16px;}
+.when h3{font-size:16px;margin-bottom:4px;}
+.when dl,.cart .when-s{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;}
+.when dd,.when-s dd{font-weight:700;}
+.when p{font-size:15px;margin-top:8px;}
+.off{background:#fff8ee;border:1px solid #e8d8b0;color:#6b5218;border-radius:10px;padding:8px 12px;font-size:15px;}
+.off span{white-space:nowrap;}
+.when-s{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);}
 .help{display:block;background:#fff;border:2px solid #0c3f8f;border-radius:14px;padding:14px;margin-top:24px;color:#0c3f8f;font-weight:700;text-align:center;}
 .flow{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;font-size:13px;}
 .flow li{margin-left:1.2em;}
@@ -157,10 +166,12 @@ body:has(dialog[open]){overflow:hidden;}
     <label class="way"><b><input type="radio" name="way" value="ship" checked/>宅配</b>ご自宅へ届く</label>
     <label class="way"><b><input type="radio" name="way" value="pickup"/>お店で受け取り</b>送料なし。車に乗ったままでも受け取れます</label>
   </div>
+  <div class="when" id="when" hidden></div>
   <div class="pick" id="pick" hidden>
     <label>お店<select id="store"></select></label>
     <p class="pdesc" id="storeNote"></p>
     <label>受け取る日<select id="pdate"></select></label>
+    <p class="off" id="storeOff" hidden></p>
     <label>時間<select id="slot"></select></label>
     <p class="pdesc">お支払いはカードで、先に済ませていただきます。</p>
   </div>
@@ -213,6 +224,7 @@ let products = [];
 let shipping = {};
 let cart = {};
 let stores = [];
+let delivery = null; // 発送日と届く日のめやす
 const way = () => document.querySelector('input[name=way]:checked').value;
 const $ = (id) => document.getElementById(id);
 try { cart = JSON.parse(localStorage.getItem('shomai-cart') || '{}'); } catch {}
@@ -294,6 +306,7 @@ async function updateSum() {
     q = await r.json();
   } catch { q = { error: '合計を出せませんでした。電波のよい所で、もう一度お試しください。' }; }
   if (seq !== quoteSeq) return;
+  if (q.delivery) { delivery = q.delivery; showWhen(); }
   if (q.error) {
     sum.innerHTML = '<span class="error"></span>';
     sum.firstChild.textContent = $('cartError').textContent = q.error;
@@ -329,7 +342,7 @@ function showSums(q) {
   const pickup = way() === 'pickup';
   $('cartWay').innerHTML = pickup
     ? `<b>お店で受け取り</b><br/>${stores.find((x) => x.id === $('store').value).name}<br/>${jdate($('pdate').value)}　${$('slot').value}`
-    : '<b>宅配</b><br/>お届け先は、次の画面で入れていただきます。';
+    : '<b>宅配</b><br/>お届け先は、次の画面で入れていただきます。' + `<dl class="when-s">${whenRows()}</dl><p class="pdesc">${cutoffText()}</p>`;
   $('cartPacks').hidden = pickup;
   $('cartSums').hidden = false;
   $('cartPacks').innerHTML = `<h3>箱の数：${q.boxCount}箱</h3><ul class="packs">${q.boxes.map((b, i) => `<li>${i + 1}箱目（${b.weightKg}kg）<br/>${b.contents.map((c) => `${c.name} × ${c.quantity}`).join('<br/>')}</li>`).join('')}</ul>
@@ -367,13 +380,31 @@ async function checkout() {
 
 const jdate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' });
 const opts = (list) => list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+const offDays = (list) => list.map((r) => (r.from === r.to ? `<span>${jdate(r.from)}</span>` : `<span>${jdate(r.from)}</span>〜<span>${jdate(r.to)}</span>`)).join('、');
+// 宅配：いま支払いが済んだら、いつ発送して、いつごろ届くか
+const whenRows = () => `<dt>発送</dt><dd>${jdate(delivery.shipDate)}</dd>${delivery.arrivals.map((a, i) => `<dt>${i ? a.area : '届く日'}</dt><dd>${jdate(a.date)}ごろ</dd>`).join('')}`;
+function cutoffText() {
+  const [h, m] = delivery.cutoff.split(':').map(Number);
+  return `${jdate(delivery.shipDate)}の${h === 12 && !m ? '昼12時' : `${h}時${m ? `${m}分` : ''}`}までに、お支払いが済んだ時のめやすです。`;
+}
+function showWhen() {
+  $('when').hidden = way() !== 'ship' || !delivery;
+  if (!delivery) return;
+  $('when').innerHTML = `<h3>いつ届くか</h3><dl>${whenRows()}</dl><p>${cutoffText()}</p>
+    ${delivery.closed.length ? `<p class="off">発送を休む日：${offDays(delivery.closed)}</p>` : ''}
+    <p>届く日は選べません。時間は、次の画面で選べます。雪や年末年始、離島は、もっとかかる事があります。</p>`;
+}
+// しばらくして画面に戻った時は、締め時刻を過ぎているかもしれないので、出し直す
+document.addEventListener('visibilitychange', () => { if (!document.hidden && delivery) updateSum(); });
 function showStore() {
   const s = stores.find((x) => x.id === $('store').value);
   $('storeNote').textContent = `${s.address}（${s.hours}）`;
   $('pdate').innerHTML = opts(s.dates.map((d) => [d, jdate(d)]));
+  $('storeOff').hidden = !s.closed.length;
+  $('storeOff').innerHTML = `お休みで選べない日：${offDays(s.closed)}`;
   $('slot').innerHTML = opts(s.slots.map((x) => [x, x]));
 }
-function showWay() { $('pick').hidden = way() !== 'pickup'; updateSum(); }
+function showWay() { $('pick').hidden = way() !== 'pickup'; showWhen(); updateSum(); }
 document.querySelectorAll('input[name=way]').forEach((x) => x.addEventListener('change', showWay));
 $('store').addEventListener('change', showStore);
 
@@ -381,6 +412,7 @@ fetch('/api/products').then((r) => r.json()).then((j) => {
   products = j.products;
   shipping = j.shipping;
   stores = j.pickup;
+  delivery = j.delivery;
   guide = j.guide;
   initGuide();
   $('store').innerHTML = opts(stores.map((x) => [x.id, x.name]));
@@ -399,6 +431,7 @@ fetch('/api/products').then((r) => r.json()).then((j) => {
   }
   if (link.get('way') === 'pickup') document.querySelector('input[value=pickup]').checked = true;
   $('pick').hidden = way() !== 'pickup';
+  showWhen();
   // 前に入れたお米が減っていたら、いま買える数に直して知らせる
   let fixed = false;
   for (const id of Object.keys(cart)) {
