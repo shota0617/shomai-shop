@@ -68,7 +68,9 @@ function buildConfig(source) {
       holidays: list(env('HOLIDAYS') ? 'HOLIDAYS' : 'HOLIDAYS_YONEZU', YONEZU_HOLIDAYS),
       // 発送の何日後に届くかのめやす（2026-12-31 にヤマトとゆうパックの公式の検索で、名古屋から各地の中心の町あてを見た物）。
       // 運送会社が決まったら、西尾から出した時の日数で見直す。
-      arrival: [{ area: '北海道・沖縄のほか', days: 1 }, { area: '北海道・沖縄', days: 2 }],
+      arrival: [{ area: '北海道・沖縄のほか', days: 1 }, { area: '北海道・沖縄', days: 2, prefectures: ['北海道', '沖縄県'] }],
+      // 次の日の午前中には届きにくい所（上と同じ調べ物から）。午前中を選んだ方のメールに、ひとこと足す。
+      noNextMorning: ['青森県', '岩手県', '宮城県', '秋田県', '山形県', '福島県', '徳島県', '香川県', '愛媛県', '高知県', '福岡県', '佐賀県', '長崎県', '熊本県', '大分県', '宮崎県', '鹿児島県'],
       maxBoxKg: Number(env('MAX_BOX_KG', '20')), // 1箱に入れる上限重量
       feePerBox: Number(env('SHIPPING_FEE_PER_BOX', '990')), // 1箱あたり送料（税込・全国一律）
       freeShippingFrom: Number(env('FREE_SHIPPING_FROM', '0')), // この金額以上で送料無料（0で無効。赤字になりやすいので、運賃の契約が決まるまで0）

@@ -14,6 +14,12 @@ export function addDays(ymd, n) {
   return d.toISOString().slice(0, 10);
 }
 
+/** 'YYYY-MM-DD' → '1月6日（水）'（メールの文に使う） */
+export function jaDate(ymd) {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日月火水木金土'[d.getUTCDay()]}）`;
+}
+
 export function isBusinessDay(ymd, { closedWeekdays, holidays }) {
   const weekday = new Date(`${ymd}T00:00:00Z`).getUTCDay();
   return !closedWeekdays.includes(weekday) && !holidays.includes(ymd);

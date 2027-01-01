@@ -159,7 +159,8 @@ test('Stripe Webhook：コンビニ払いは入金待ち → 入金で確定', a
     assert.equal(order.status, 'awaiting_payment');
     assert.equal(order.address1, '東京都千代田区千代田1-1');
     assert.equal(order.zip, '100-0001');
-    assert.match(mails().at(-1), /お支払い待ち/);
+    assert.match(mails().at(-1), /お支払いをお待ちしています/);
+    assert.doesNotMatch(mails().at(-1), /お支払い済み|届く日：/);
 
     paymentStatus = 'paid';
     assert.equal((await sendEvent('checkout.session.async_payment_succeeded')).status, 200);
